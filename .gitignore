@@ -334,3 +334,6 @@ CPackSourceConfig.cmake
 
 #Ignore vscode AI rules
 .github/instructions/codacy.instructions.md
+
+# Built by the vscphelper unit tests, not to be committed
+tests/vscphelper/test_vscphelper
