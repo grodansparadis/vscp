@@ -47,7 +47,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2025-02-20 18:01:00.012698
+                        Generated: 2026-11-30 11:19:06.095201
 */
  
 #ifndef VSCP_CLASS_H
@@ -154,6 +154,7 @@
 #define VSCP_CLASS2_SECURITY                 1034      /* Level II Security */
 #define VSCP_CLASS2_MEASUREMENT_STR          1040      /* Level II Measurement string */
 #define VSCP_CLASS2_MEASUREMENT_FLOAT        1060      /* Level II Measurement float */
+#define VSCP_CLASS2_TIMED_WEATHER_FORECAST   1080      /* Timed weather forecast */
 #define VSCP_CLASS2_VSCPD                    65535     /* Level II VSCP Daemon internal events */
  
 #endif

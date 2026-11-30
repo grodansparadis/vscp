@@ -2,7 +2,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2025-02-20 18:01:00.920956
+                        Generated: 2026-11-30 11:19:06.295880
 */
  
 	m_hashClass[ 0 ] = _("CLASS1_PROTOCOL");
@@ -106,5 +106,6 @@
 	m_hashClass[ 1034 ] = _("CLASS2_SECURITY");
 	m_hashClass[ 1040 ] = _("CLASS2_MEASUREMENT_STR");
 	m_hashClass[ 1060 ] = _("CLASS2_MEASUREMENT_FLOAT");
+	m_hashClass[ 1080 ] = _("CLASS2_TIMED_WEATHER_FORECAST");
 	m_hashClass[ 65535 ] = _("CLASS2_VSCPD");
  

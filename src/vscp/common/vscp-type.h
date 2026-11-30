@@ -48,7 +48,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2025-02-20 18:01:00.437602
+                        Generated: 2026-11-30 11:19:06.171790
 */
  
 #ifndef VSCP_TYPE_H
@@ -194,7 +194,8 @@
 #define VSCP_TYPE_MEASUREMENT_FLUX_OF_LIGHT         24  /* Luminous Flux */
 #define VSCP_TYPE_MEASUREMENT_ILLUMINANCE           25  /* Illuminance */
 #define VSCP_TYPE_MEASUREMENT_RADIATION_DOSE_ABSORBED 26 /* Radiation dose (absorbed) */
-#define VSCP_TYPE_MEASUREMENT_CATALYTIC_ACITIVITY   27  /* Catalytic activity */
+#define VSCP_TYPE_MEASUREMENT_CATALYTIC_ACTIVITY    27  /* Catalytic activity */
+#define VSCP_TYPE_MEASUREMENT_CATALYTIC_ACITIVITY   27  /* Alternative token, use VSCP_TYPE_MEASUREMENT_CATALYTIC_ACTIVITY */
 #define VSCP_TYPE_MEASUREMENT_VOLUME                28  /* Volume */
 #define VSCP_TYPE_MEASUREMENT_SOUND_INTENSITY       29  /* Sound intensity */
 #define VSCP_TYPE_MEASUREMENT_ANGLE                 30  /* Angle, direction or similar */
@@ -207,7 +208,7 @@
 #define VSCP_TYPE_MEASUREMENT_THERMAL_RESISTANCE    37  /* Thermal resistance */
 #define VSCP_TYPE_MEASUREMENT_REFRACTIVE_POWER      38  /* Refractive (optical) power */
 #define VSCP_TYPE_MEASUREMENT_DYNAMIC_VISCOSITY     39  /* Dynamic viscosity */
-#define VSCP_TYPE_MEASUREMENT_SOUND_IMPEDANCE       40  /* Sound impedance */
+#define VSCP_TYPE_MEASUREMENT_SOUND_IMPEDANCE       40  /* Specific acoustic impedance */
 #define VSCP_TYPE_MEASUREMENT_SOUND_RESISTANCE      41  /* Sound resistance */
 #define VSCP_TYPE_MEASUREMENT_ELECTRIC_ELASTANCE    42  /* Electric elastance */
 #define VSCP_TYPE_MEASUREMENT_LUMINOUS_ENERGY       43  /* Luminous energy */
@@ -228,7 +229,8 @@
 #define VSCP_TYPE_MEASUREMENT_SOUND_PRESSURE        58  /* Sound pressure (acoustic pressure) */
 #define VSCP_TYPE_MEASUREMENT_SOUND_DENSITY         59  /* Sound energy density */
 #define VSCP_TYPE_MEASUREMENT_SOUND_LEVEL           60  /* Sound level */
-#define VSCP_TYPE_MEASUREMENT_DOSE_EQVIVALENT       61  /* Radiation dose (equivalent) */
+#define VSCP_TYPE_MEASUREMENT_DOSE_EQUIVALENT       61  /* Radiation dose (equivalent) */
+#define VSCP_TYPE_MEASUREMENT_DOSE_EQVIVALENT       61  /* Alternative token, use VSCP_TYPE_MEASUREMENT_DOSE_EQUIVALENT */
 #define VSCP_TYPE_MEASUREMENT_RADIATION_DOSE_EXPOSURE 62 /* Radiation dose (exposure) */
 #define VSCP_TYPE_MEASUREMENT_POWER_FACTOR          63  /* Power factor */
 #define VSCP_TYPE_MEASUREMENT_REACTIVE_POWER        64  /* Reactive Power */
@@ -254,6 +256,19 @@
 #define VSCP_TYPE_DATA_RELATIVE_STRENGTH            4   /* Relative strength */
 #define VSCP_TYPE_DATA_SIGNAL_LEVEL                 5   /* Signal Level */
 #define VSCP_TYPE_DATA_SIGNAL_QUALITY               6   /* Signal Quality */
+#define VSCP_TYPE_DATA_GENERAL_COUNTER              7   /* General counter value */
+#define VSCP_TYPE_DATA_PARTS_PER_X                  8   /* Parts per x */
+#define VSCP_TYPE_DATA_STATE                        9   /* State */
+#define VSCP_TYPE_DATA_PID_P                        11  /* PID-P */
+#define VSCP_TYPE_DATA_PID_I                        12  /* PID-I */
+#define VSCP_TYPE_DATA_PID_D                        13  /* PID-D */
+#define VSCP_TYPE_DATA_RESERVED14                   14  /* Reserved */
+#define VSCP_TYPE_DATA_PID_KP                       15  /* PID-Kp */
+#define VSCP_TYPE_DATA_PID_KI                       16  /* PID-Ki */
+#define VSCP_TYPE_DATA_PID_KD                       17  /* PID-Kd */
+#define VSCP_TYPE_DATA_PID_SETPOINT                 18  /* PID-Setpoint */
+#define VSCP_TYPE_DATA_PID_PROCESS_VALUE            19  /* PID-Process value */
+#define VSCP_TYPE_DATA_PID_ERROR                    20  /* PID-Error */
     
 /*  CLASS1.INFORMATION = 20  -  Information */
 #define VSCP_TYPE_INFORMATION_GENERAL               0   /* General event */
@@ -575,7 +590,8 @@
 #define VSCP_TYPE_WEATHER_WARNING_LEVEL3            48  /* Warning level 3 */
 #define VSCP_TYPE_WEATHER_WARNING_LEVEL4            49  /* Warning level 4 */
 #define VSCP_TYPE_WEATHER_WARNING_LEVEL5            50  /* Warning level 5 */
-#define VSCP_TYPE_WEATHER_ARMAGEDON                 51  /* Armageddon */
+#define VSCP_TYPE_WEATHER_ARMAGEDDON                51  /* Armageddon */
+#define VSCP_TYPE_WEATHER_ARMAGEDON                 51  /* Alternative token, use VSCP_TYPE_WEATHER_ARMAGEDDON */
 #define VSCP_TYPE_WEATHER_UV_INDEX                  52  /* UV Index */
     
 /*  CLASS1.WEATHER_FORECAST = 95  -  Weather forecast */
@@ -624,7 +640,8 @@
 #define VSCP_TYPE_CONFIGURATION_COMMIT_ACK          8   /* Commit configuration acknowledge */
 #define VSCP_TYPE_CONFIGURATION_COMMIT_NACK         9   /* Commit configuration negative acknowledge */
 #define VSCP_TYPE_CONFIGURATION_RELOAD              10  /* Reload configuration */
-#define VSCP_TYPE_CONFIGURATION_REALOD_ACK          11  /* Reload configuration acknowledge */
+#define VSCP_TYPE_CONFIGURATION_RELOAD_ACK          11  /* Reload configuration acknowledge */
+#define VSCP_TYPE_CONFIGURATION_REALOD_ACK          11  /* Alternative token, use VSCP_TYPE_CONFIGURATION_RELOAD_ACK */
 #define VSCP_TYPE_CONFIGURATION_RELOAD_NACK         12  /* Reload configuration negative acknowledge */
 #define VSCP_TYPE_CONFIGURATION_RESTORE             13  /* Restore configuration */
 #define VSCP_TYPE_CONFIGURATION_RESTORE_ACK         14  /* Restore configuration acknowledge */
@@ -962,6 +979,9 @@
     
 /*  CLASS2.MEASUREMENT_FLOAT = 1060  -  Level II Measurement float */
 /* 	Event types is the same as  CLASS1.MEASUREMENT = 10  -  Measurement */
+    
+/*  CLASS2.TIMED_WEATHER_FORECAST = 1080  -  Timed weather forecast */
+/* 	Event types is the same as  CLASS1.WEATHER = 90  -  Weather */
     
 /*  CLASS2.VSCPD = 65535  -  Level II VSCP Daemon internal events */
 #define VSCP2_TYPE_VSCPD_GENERAL                    0   /* General event */
