@@ -43,6 +43,13 @@
 // Max number of events held in the worker receive queue (m_receiveList)
 #define VSCP_TCP_CLIENT_MAX_RECEIVE_QUEUE 2000
 
+/// Max number of events queued for sending while the line is reconnected
+#define VSCP_TCP_CLIENT_MAX_SEND_QUEUE 1000
+
+/// Default reconnect delays (seconds), see setReconnect()
+#define VSCP_TCP_CLIENT_DEFAULT_RECONNECT_DELAY     2
+#define VSCP_TCP_CLIENT_DEFAULT_RECONNECT_DELAY_MAX 60
+
 class vscpClientTcp : public CVscpClient {
 
 public:
@@ -312,6 +319,67 @@ public:
   virtual void setResponseTimeout(uint32_t timeout);
   virtual uint32_t getResponseTimeout(void);
 
+  /*!
+      Keep the line open: reconnect automatically with backoff when the
+      connection is lost. Off by default.
+
+      Reconnecting starts after a successful connect() and stops on
+      disconnect(). If the first connect() fails its error is returned as
+      before and nothing is retried.
+
+      When the line is lost all connections of the client are closed and
+      opened again (for the configured mode) and a filter set with setfilter()
+      is sent to the server again. The first attempt is made at once, then
+      the wait between attempts grows from delay up to delayMax seconds:
+        exponentialBackoff = true:  delay, 2*delay, 4*delay, ... delayMax
+        exponentialBackoff = false: delay, 2*delay, 3*delay, ... delayMax
+      The wait starts from delay again after a successful reconnect.
+
+      While the line is down send() queues the event (up to
+      VSCP_TCP_CLIENT_MAX_SEND_QUEUE events, then VSCP_ERROR_TRM_FULL) and
+      returns VSCP_ERROR_SUCCESS. Queued events are sent, in order, before
+      anything else when the line is back. Events still queued when
+      disconnect() is called are dropped. Other commands return
+      VSCP_ERROR_NOT_CONNECTED while the line is down.
+
+      Settings take effect at the next connect().
+      @param enable True to reconnect automatically.
+      @param delay Seconds before the second attempt (at least 1).
+      @param delayMax Longest wait in seconds between attempts (at least delay).
+      @param exponentialBackoff Double the wait for each attempt instead of
+          growing it by delay.
+      @return VSCP_ERROR_SUCCESS, or VSCP_ERROR_PARAMETER for a zero delay.
+  */
+  int setReconnect(bool enable,
+                   uint32_t delay           = VSCP_TCP_CLIENT_DEFAULT_RECONNECT_DELAY,
+                   uint32_t delayMax        = VSCP_TCP_CLIENT_DEFAULT_RECONNECT_DELAY_MAX,
+                   bool exponentialBackoff = true);
+
+  bool isReconnectEnabled(void) const { return m_bReconnect; }
+  uint32_t getReconnectDelay(void) const { return m_reconnectDelay; }
+  uint32_t getReconnectDelayMax(void) const { return m_reconnectDelayMax; }
+  bool isReconnectExponentialBackoff(void) const { return m_bReconnectExponentialBackoff; }
+
+  /*!
+      True while the line is lost and being reconnected.
+  */
+  bool isReconnecting(void) const { return m_bReconnecting; }
+
+  /*!
+      Number of events queued for sending while the line is reconnected.
+  */
+  size_t getSendQueueCount(void);
+
+  /*!
+      Set OS TCP keepalive for the connections (see
+      VscpRemoteTcpIf::setKeepAlive). Keeps NAT/firewall state for an idle
+      line and detects a dead line without VSCP protocol traffic.
+      Takes effect at the next connect().
+      @param idle Seconds of idle time before the first probe, 0 = off (default).
+  */
+  void setKeepAlive(uint32_t idle) { m_keepAlive = idle; }
+  uint32_t getKeepAlive(void) const { return m_keepAlive; }
+
   void setTLSMode(tls_mode mode)
   {
     m_tlsMode = mode;
@@ -427,6 +495,110 @@ public:
       @return VSCP_ERROR_SUCCESS if an event was received, error code else.
   */
   int pollServerReceive(vscpEvent &ev);
+
+private:
+  // ------------------------------------------------------------------------
+  //  Reconnect (keep the line open)
+  // ------------------------------------------------------------------------
+
+  /*!
+      Open the connections for the configured mode (the old connect()).
+      @param restoreFilter Send the filter given to setfilter() to the server
+          before the receive loop starts (used when reconnecting).
+  */
+  int connectLine(bool restoreFilter = false);
+
+  /// Close the connections and stop the workers (the old disconnect()).
+  int disconnectLine(void);
+
+  /// Send on the line without queueing (the old send()).
+  int sendLine(vscpEvent &ev);
+  int sendLine(vscpEventEx &ex);
+
+  /// Send the filter given to setfilter() to the server.
+  int sendServerFilter(vscpEventFilter &filter);
+
+  /// Marks a command as using the line until it goes out of scope.
+  class LineGuard {
+  public:
+    LineGuard(vscpClientTcp &client, bool active) : m_client(&client), m_active(active) {}
+    LineGuard(LineGuard &&other) noexcept : m_client(other.m_client), m_active(other.m_active)
+    {
+      other.m_active = false;
+    }
+    LineGuard(const LineGuard &)            = delete;
+    LineGuard &operator=(const LineGuard &) = delete;
+    LineGuard &operator=(LineGuard &&)      = delete;
+    ~LineGuard()
+    {
+      if (m_active) {
+        m_client->releaseLine();
+      }
+    }
+
+  private:
+    vscpClientTcp *m_client;
+    bool m_active;
+  };
+
+  /*!
+      Start using the line for a command. Commands do not block each other.
+      rv is VSCP_ERROR_NOT_CONNECTED while the line is being reconnected; the
+      command must then not use it.
+  */
+  LineGuard lockLine(int &rv);
+
+  /// End a use started with lockLine()
+  void releaseLine(void);
+
+  /// Queue an event for sending after the reconnect. Caller holds m_lineMutex.
+  int queueSend(const vscpEventEx &ex, bool first = false);
+
+  /// Send the queued events, then let commands use the line again.
+  int flushSendQueue(void);
+
+  /// Supervisor thread: watches the line and reconnects with backoff.
+  void reconnectWorker(void);
+
+  /// Wake the supervisor (line lost or stop requested).
+  void kickReconnect(void);
+
+  /// Wait before reconnect attempt number attempt (1 = first retry).
+  uint32_t reconnectWait(uint32_t attempt) const;
+
+  // Reconnect settings
+  bool m_bReconnect                     = false;
+  uint32_t m_reconnectDelay             = VSCP_TCP_CLIENT_DEFAULT_RECONNECT_DELAY;
+  uint32_t m_reconnectDelayMax          = VSCP_TCP_CLIENT_DEFAULT_RECONNECT_DELAY_MAX;
+  bool m_bReconnectExponentialBackoff   = true;
+  uint32_t m_keepAlive                  = 0;
+
+  // Reconnect state
+  std::thread m_reconnectThread;
+  std::mutex m_reconnectMutex;
+  std::condition_variable m_reconnectCondition;
+  bool m_reconnectStop                  = false;
+  bool m_reconnectKick                  = false;
+  std::atomic<bool> m_bReconnecting{false};
+
+  /// True while the supervisor thread runs (between connect() and disconnect())
+  std::atomic<bool> m_bSupervising{false};
+
+  /// Guards the line use count, the send queue and the server filter
+  std::mutex m_lineMutex;
+
+  /// Signalled when no command uses the line
+  std::condition_variable m_lineIdle;
+
+  /// Commands using the line now; the supervisor waits for 0 to switch lines
+  unsigned m_lineUsers = 0;
+
+  /// Events waiting for the line (guarded by m_lineMutex)
+  std::deque<vscpEventEx> m_sendQueue;
+
+  /// Server filter to send again after a reconnect (guarded by m_lineMutex)
+  bool m_bServerFilter = false;
+  vscpEventFilter m_serverFilter = {};
 
 public:
   /// Flag for worker thread run as long it's true

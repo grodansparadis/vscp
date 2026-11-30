@@ -339,6 +339,7 @@ class Handler(socketserver.BaseRequestHandler):
                 pending = b""
                 scenario = b""
                 receive_loop = False
+                user = b""
                 while True:
                     data = connection.recv(8192)
                     if not data:
@@ -347,6 +348,43 @@ class Handler(socketserver.BaseRequestHandler):
                     while b"\n" in pending:
                         line, pending = pending.split(b"\n", 1)
                         command = line.strip().split(b" ", 1)[0].upper()
+                        # Reconnect tests: per-user login refusal, command
+                        # counts and a control command that drops a user's lines.
+                        if command == b"PASS":
+                            with server.registry_lock:
+                                refused = server.refuse.get(user, 0) > 0
+                                if refused:
+                                    server.refuse[user] -= 1
+                                else:
+                                    server.logins[user] = server.logins.get(user, 0) + 1
+                                    server.connections.setdefault(user, []).append(connection)
+                            if refused:
+                                connection.sendall(b"+ERR - login refused\r\n")
+                                continue
+                        if command in (b"KICK", b"REFUSE", b"STATS", b"COUNT"):
+                            arguments = line.strip().split(b" ")[1:]
+                            with server.registry_lock:
+                                if command == b"KICK":
+                                    for peer in server.connections.get(arguments[0], []):
+                                        try:
+                                            peer.shutdown(socket.SHUT_RDWR)
+                                        except OSError:
+                                            pass
+                                    reply = b"+OK\r\n"
+                                elif command == b"REFUSE":
+                                    server.refuse[arguments[0]] = int(arguments[1])
+                                    reply = b"+OK\r\n"
+                                elif command == b"STATS":
+                                    reply = b"+OK logins=%d\r\n" % server.logins.get(arguments[0], 0)
+                                else:
+                                    counts = server.commands.get(arguments[0], {})
+                                    reply = b"+OK count=%d\r\n" % counts.get(arguments[1].upper(), 0)
+                            connection.sendall(reply)
+                            continue
+                        if user:
+                            with server.registry_lock:
+                                counts = server.commands.setdefault(user, {})
+                                counts[command] = counts.get(command, 0) + 1
                         if command == b"SCENARIO":
                             scenario = line.strip().split(b" ", 1)[1]
                             connection.sendall(b"+OK\r\n")
@@ -417,12 +455,16 @@ class Handler(socketserver.BaseRequestHandler):
                             for fragment in (reply[:2], reply[2:-1], reply[-1:]):
                                 connection.sendall(fragment)
                                 time.sleep(0.01)
-        except (ssl.SSLError, ConnectionError, TimeoutError):
+        except (ssl.SSLError, ConnectionError, TimeoutError, OSError):
             # Rejected handshakes and client timeout tests deliberately disconnect.
             return
         finally:
             if acquired:
                 server.client_slot.release()
+            with server.registry_lock:
+                for peers in server.connections.values():
+                    if connection in peers:
+                        peers.remove(connection)
 
 
 class Server(socketserver.ThreadingTCPServer):
@@ -439,6 +481,11 @@ class Server(socketserver.ThreadingTCPServer):
         self.bare_receive_ack = bare_receive_ack
         self.coalesced_receive = coalesced_receive
         self.client_slot = threading.Lock()
+        self.registry_lock = threading.Lock()
+        self.connections = {}
+        self.logins = {}
+        self.refuse = {}
+        self.commands = {}
         self.binary_lock = threading.Lock()
         self.binary_open_peers = []
         self.address_family = socket.AF_INET6 if ipv6 else socket.AF_INET

@@ -214,6 +214,11 @@ vscpClientTcp::getConfigAsJson(void)
   j["response-timeout"]   = 0;
   j["bfull-l2"]           = isFullLevel2();
   j["selected-interface"] = m_guidif.toString();
+  j["keepalive"]          = m_keepAlive;
+  j["reconnect"]          = { { "enable", m_bReconnect },
+                              { "delay", m_reconnectDelay },
+                              { "delay-max", m_reconnectDelayMax },
+                              { "exponential-backoff", m_bReconnectExponentialBackoff } };
 
   // TLS
 
@@ -457,9 +462,38 @@ vscpClientTcp::initFromJson(const std::string &config)
       vscp_getGuidFromStringToArray(m_filterIn.mask_GUID, str);
     }
 
+    // Keep the line open
+    uint32_t keepAlive      = m_keepAlive;
+    bool reconnect          = m_bReconnect;
+    uint32_t reconnectDelay = m_reconnectDelay;
+    uint32_t reconnectMax   = m_reconnectDelayMax;
+    bool reconnectExp       = m_bReconnectExponentialBackoff;
+    if (j.contains("keepalive")) {
+      if (!j["keepalive"].is_number_unsigned()) {
+        tcpClientFailure(__func__, VSCP_ERROR_PARAMETER);
+        return false;
+      }
+      keepAlive = j["keepalive"].get<uint32_t>();
+    }
+    if (j.contains("reconnect")) {
+      const json &r = j["reconnect"];
+      if (!r.is_object() || (r.contains("delay") && (!r["delay"].is_number_unsigned() || 0 == r["delay"].get<uint32_t>())) ||
+          (r.contains("delay-max") && !r["delay-max"].is_number_unsigned())) {
+        tcpClientFailure(__func__, VSCP_ERROR_PARAMETER);
+        return false;
+      }
+      reconnect      = r.value("enable", reconnect);
+      reconnectDelay = r.value("delay", reconnectDelay);
+      reconnectMax   = r.value("delay-max", reconnectMax);
+      reconnectExp   = r.value("exponential-backoff", reconnectExp);
+    }
+
     m_bPolling = polling;
     m_bSingleChannelReceiveLoop = singleChannel;
     m_bBinaryMode = binary;
+
+    m_keepAlive = keepAlive;
+    setReconnect(reconnect, reconnectDelay, reconnectMax, reconnectExp);
 
     m_bBinaryAuth      = binaryAuth;
     m_binaryEncryption = binaryAuth ? binaryEncryption : 0;
@@ -571,9 +605,18 @@ vscpClientTcp::setCallbackEx(std::function<void(vscpEventEx &ex, void *pobj)> ca
 //
 
 int
-vscpClientTcp::connect(void)
+vscpClientTcp::connectLine(bool restoreFilter)
 {
   int rv;
+
+  // Filter to send again after a reconnect
+  bool bFilter = false;
+  vscpEventFilter filter;
+  if (restoreFilter) {
+    std::lock_guard<std::mutex> lock(m_lineMutex);
+    bFilter = m_bServerFilter;
+    filter  = m_serverFilter;
+  }
 
   if (usesManagedReceive() &&
       (m_singleChannelRunning || m_singleChannelWorkerThread.joinable() ||
@@ -581,6 +624,10 @@ vscpClientTcp::connect(void)
        m_tcp.isConnected() || m_tcpReceive.isConnected())) {
     return tcpClientFailure(__func__, VSCP_ERROR_ALREADY_DEFINED);
   }
+
+  // OS TCP keepalive for both connections
+  m_tcp.setKeepAlive(m_keepAlive);
+  m_tcpReceive.setKeepAlive(m_keepAlive);
 
   // Propagate TLS mode/settings to the remote tcp/ip interfaces
   m_tcp.setTLSOptions(m_bVerifyPeer, m_cafile, m_capath,
@@ -665,6 +712,10 @@ vscpClientTcp::connect(void)
       return rv;
     }
     m_tcp.doCmdGetChannelID(&m_obid);
+    if (bFilter && VSCP_ERROR_SUCCESS != (rv = m_tcp.doCmdFilter(&filter))) {
+      m_tcp.doCmdClose();
+      return rv;
+    }
     // Start the poll worker thread that drains the connection and fires callbacks
     m_bRun          = true;
     m_pworkerthread = new std::thread(pollWorkerThread, this);
@@ -683,6 +734,13 @@ vscpClientTcp::connect(void)
 
     // Open receive interface
     if (VSCP_ERROR_SUCCESS != (rv = m_tcpReceive.doCmdOpen(m_strHostname, m_strUsername, m_strPassword))) {
+      m_tcp.doCmdClose();
+      return rv;
+    }
+
+    // Before the receive loop starts on it
+    if (bFilter && VSCP_ERROR_SUCCESS != (rv = m_tcpReceive.doCmdFilter(&filter))) {
+      m_tcpReceive.doCmdClose();
       m_tcp.doCmdClose();
       return rv;
     }
@@ -853,7 +911,7 @@ vscpClientTcp::connectBinary(void)
 //
 
 int
-vscpClientTcp::disconnect(void)
+vscpClientTcp::disconnectLine(void)
 {
   int rv;
 
@@ -928,6 +986,364 @@ vscpClientTcp::disconnect(void)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// connect
+//
+// Open the line. With reconnect enabled a supervisor thread then keeps it open.
+
+int
+vscpClientTcp::connect(void)
+{
+  if (m_bSupervising) {
+    return tcpClientFailure(__func__, VSCP_ERROR_ALREADY_DEFINED);
+  }
+
+  int rv = connectLine();
+  if (VSCP_ERROR_SUCCESS != rv || !m_bReconnect) {
+    return rv;
+  }
+
+  {
+    std::lock_guard<std::mutex> lock(m_reconnectMutex);
+    m_reconnectStop = false;
+    m_reconnectKick = false;
+  }
+  m_bReconnecting = false;
+  try {
+    m_reconnectThread = std::thread(&vscpClientTcp::reconnectWorker, this);
+  }
+  catch (const std::system_error &) {
+    disconnectLine();
+    return tcpClientFailure(__func__, VSCP_ERROR_ERROR);
+  }
+  m_bSupervising = true;
+  return VSCP_ERROR_SUCCESS;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// disconnect
+//
+// Stop keeping the line open, then close it. Queued events are dropped.
+
+int
+vscpClientTcp::disconnect(void)
+{
+  if (m_reconnectThread.joinable()) {
+    if (std::this_thread::get_id() == m_reconnectThread.get_id()) {
+      return tcpClientFailure(__func__, VSCP_ERROR_NOT_SUPPORTED);
+    }
+    {
+      std::lock_guard<std::mutex> lock(m_reconnectMutex);
+      m_reconnectStop = true;
+    }
+    m_reconnectCondition.notify_all();
+    m_reconnectThread.join();
+    m_bSupervising = false;
+  }
+
+  int rv = disconnectLine();
+
+  std::lock_guard<std::mutex> line(m_lineMutex);
+  if (!m_sendQueue.empty()) {
+    spdlog::warn("VSCP TCP CLIENT: Disconnect drops {0} event(s) queued for sending.", m_sendQueue.size());
+    m_sendQueue.clear();
+  }
+  m_bReconnecting = false;
+  return rv;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// setReconnect
+//
+
+int
+vscpClientTcp::setReconnect(bool enable, uint32_t delay, uint32_t delayMax, bool exponentialBackoff)
+{
+  if (0 == delay) {
+    return tcpClientFailure(__func__, VSCP_ERROR_PARAMETER);
+  }
+  std::lock_guard<std::mutex> lock(m_reconnectMutex);
+  m_bReconnect                   = enable;
+  m_reconnectDelay               = delay;
+  m_reconnectDelayMax            = (std::max)(delay, delayMax);
+  m_bReconnectExponentialBackoff = exponentialBackoff;
+  return VSCP_ERROR_SUCCESS;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// getSendQueueCount
+//
+
+size_t
+vscpClientTcp::getSendQueueCount(void)
+{
+  std::lock_guard<std::mutex> lock(m_lineMutex);
+  return m_sendQueue.size();
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// lockLine
+//
+
+vscpClientTcp::LineGuard
+vscpClientTcp::lockLine(int &rv)
+{
+  std::lock_guard<std::mutex> lock(m_lineMutex);
+  if (m_bReconnecting) {
+    rv = VSCP_ERROR_NOT_CONNECTED;
+    return LineGuard(*this, false);
+  }
+  ++m_lineUsers;
+  rv = VSCP_ERROR_SUCCESS;
+  return LineGuard(*this, true);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// releaseLine
+//
+
+void
+vscpClientTcp::releaseLine(void)
+{
+  std::lock_guard<std::mutex> lock(m_lineMutex);
+  if (0 == --m_lineUsers) {
+    m_lineIdle.notify_all();
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// queueSend
+//
+
+int
+vscpClientTcp::queueSend(const vscpEventEx &ex, bool first)
+{
+  if (m_sendQueue.size() >= VSCP_TCP_CLIENT_MAX_SEND_QUEUE) {
+    return tcpClientFailure(__func__, VSCP_ERROR_TRM_FULL);
+  }
+  if (first) {
+    m_sendQueue.push_front(ex);
+  }
+  else {
+    m_sendQueue.push_back(ex);
+  }
+  kickReconnect();
+  return VSCP_ERROR_SUCCESS;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// flushSendQueue
+//
+// Called by the supervisor while commands still queue or fail. The line is
+// handed back to the commands (m_bReconnecting cleared) in the same step as the
+// queue is found empty, so no event can overtake a queued one.
+
+int
+vscpClientTcp::flushSendQueue(void)
+{
+  while (true) {
+    vscpEventEx ex;
+    {
+      std::lock_guard<std::mutex> lock(m_lineMutex);
+      if (m_sendQueue.empty()) {
+        m_bReconnecting = false;
+        return VSCP_ERROR_SUCCESS;
+      }
+      ex = m_sendQueue.front();
+      m_sendQueue.pop_front();
+    }
+    int rv = sendLine(ex);
+    if (VSCP_ERROR_SUCCESS != rv) {
+      if (!isConnected()) {
+        std::lock_guard<std::mutex> lock(m_lineMutex);
+        m_sendQueue.push_front(ex); // Lost again, keep it first
+        return rv;
+      }
+      // Rejected by the server, do not let it block the rest
+      spdlog::warn("VSCP TCP CLIENT: Queued event rejected after reconnect (error {0}): class={1} type={2}",
+                   rv,
+                   ex.vscp_class,
+                   ex.vscp_type);
+    }
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// kickReconnect
+//
+
+void
+vscpClientTcp::kickReconnect(void)
+{
+  {
+    std::lock_guard<std::mutex> lock(m_reconnectMutex);
+    m_reconnectKick = true;
+  }
+  m_reconnectCondition.notify_all();
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// reconnectWait
+//
+// Seconds to wait before retry number attempt. Caller holds m_reconnectMutex.
+
+uint32_t
+vscpClientTcp::reconnectWait(uint32_t attempt) const
+{
+  uint64_t wait = m_reconnectDelay;
+  if (m_bReconnectExponentialBackoff) {
+    for (uint32_t i = 1; i < attempt && wait < m_reconnectDelayMax; ++i) {
+      wait *= 2;
+    }
+  }
+  else {
+    wait = static_cast<uint64_t>(m_reconnectDelay) * attempt;
+  }
+  return static_cast<uint32_t>((std::min)(wait, static_cast<uint64_t>(m_reconnectDelayMax)));
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// reconnectWorker
+//
+// Supervisor thread. Looks at the line a few times a second (at once when a
+// send finds it lost). When it is lost: make commands wait for or queue on
+// the line, close everything, then open it again with backoff between the
+// attempts. After a reconnect the server filter is sent again and the queued
+// events are sent before commands may use the line again.
+//
+// Lock order: m_lineMutex is never taken while m_reconnectMutex is held.
+
+void
+vscpClientTcp::reconnectWorker(void)
+{
+  using Clock = std::chrono::steady_clock;
+  uint32_t attempt = 0; // Failed attempts in this outage
+  Clock::time_point nextAttempt;
+
+  std::unique_lock<std::mutex> lock(m_reconnectMutex);
+  while (!m_reconnectStop) {
+    if (m_bReconnecting) {
+      m_reconnectCondition.wait_until(lock, nextAttempt, [this] {
+        return m_reconnectStop;
+      });
+    }
+    else {
+      m_reconnectCondition.wait_for(lock, std::chrono::milliseconds(200), [this] {
+        return m_reconnectStop || m_reconnectKick;
+      });
+    }
+    if (m_reconnectStop) {
+      break;
+    }
+    m_reconnectKick = false;
+
+    if (!m_bReconnecting) {
+      if (isConnected()) {
+        continue;
+      }
+      lock.unlock();
+      spdlog::warn("VSCP TCP CLIENT: Connection to {0} lost. Reconnecting.", m_strHostname);
+      {
+        // New commands now queue or fail; wait for the ones using the line
+        std::unique_lock<std::mutex> line(m_lineMutex);
+        m_bReconnecting = true;
+        m_lineIdle.wait(line, [this] {
+          return 0 == m_lineUsers;
+        });
+      }
+      disconnectLine();
+      lock.lock();
+      attempt     = 0;
+      nextAttempt = Clock::now(); // First attempt at once
+      continue;
+    }
+
+    if (Clock::now() < nextAttempt) {
+      continue;
+    }
+
+    lock.unlock();
+    int rv = connectLine(true); // Also sends the filter again
+    if (VSCP_ERROR_SUCCESS == rv) {
+      rv = flushSendQueue(); // Hands the line back when done
+    }
+    if (VSCP_ERROR_SUCCESS != rv) {
+      disconnectLine();
+    }
+    lock.lock();
+
+    if (VSCP_ERROR_SUCCESS == rv) {
+      spdlog::info("VSCP TCP CLIENT: Reconnected to {0} after {1} failed attempt(s).", m_strHostname, attempt);
+      continue;
+    }
+    ++attempt;
+    uint32_t wait = reconnectWait(attempt);
+    spdlog::warn("VSCP TCP CLIENT: Reconnect to {0} failed (error {1}). Next attempt in {2} s.",
+                 m_strHostname,
+                 rv,
+                 wait);
+    nextAttempt = Clock::now() + std::chrono::seconds(wait);
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// send
+//
+// Send on the line. While the line is reconnected, or other events still wait
+// for it, the event is queued so the order is kept.
+
+int
+vscpClientTcp::send(vscpEvent &ev)
+{
+  vscpEventEx ex;
+  {
+    std::lock_guard<std::mutex> lock(m_lineMutex);
+    if (m_bReconnecting || !m_sendQueue.empty()) {
+      if (!m_bSupervising) {
+        return tcpClientFailure(__func__, VSCP_ERROR_NOT_CONNECTED);
+      }
+      if (!vscp_convertEventToEventEx(&ex, &ev)) {
+        return tcpClientFailure(__func__, VSCP_ERROR_PARAMETER);
+      }
+      return queueSend(ex);
+    }
+    ++m_lineUsers;
+  }
+  LineGuard line(*this, true);
+  int rv = sendLine(ev);
+  if (VSCP_ERROR_SUCCESS == rv || !m_bSupervising || isConnected()) {
+    return rv;
+  }
+  // The line was lost while sending: keep the event, first in the queue
+  if (!vscp_convertEventToEventEx(&ex, &ev)) {
+    return tcpClientFailure(__func__, VSCP_ERROR_PARAMETER);
+  }
+  std::lock_guard<std::mutex> lock(m_lineMutex);
+  return queueSend(ex, true);
+}
+
+int
+vscpClientTcp::send(vscpEventEx &ex)
+{
+  {
+    std::lock_guard<std::mutex> lock(m_lineMutex);
+    if (m_bReconnecting || !m_sendQueue.empty()) {
+      if (!m_bSupervising) {
+        return tcpClientFailure(__func__, VSCP_ERROR_NOT_CONNECTED);
+      }
+      return queueSend(ex);
+    }
+    ++m_lineUsers;
+  }
+  LineGuard line(*this, true);
+  int rv = sendLine(ex);
+  if (VSCP_ERROR_SUCCESS == rv || !m_bSupervising || isConnected()) {
+    return rv;
+  }
+  std::lock_guard<std::mutex> lock(m_lineMutex);
+  return queueSend(ex, true);
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // isConnected
 //
 
@@ -951,7 +1367,7 @@ vscpClientTcp::isConnected(void)
 //
 
 int
-vscpClientTcp::send(vscpEvent &ev)
+vscpClientTcp::sendLine(vscpEvent &ev)
 {
   if (usesManagedReceive()) {
     int result;
@@ -982,7 +1398,7 @@ vscpClientTcp::send(vscpEvent &ev)
 //
 
 int
-vscpClientTcp::send(vscpEventEx &ex)
+vscpClientTcp::sendLine(vscpEventEx &ex)
 {
   if (usesManagedReceive()) {
     int result;
@@ -1035,6 +1451,11 @@ vscpClientTcp::sendBinaryFrame(const std::vector<uint8_t> &frame, binary_channel
 {
   if (!m_bBinaryMode) {
     return tcpClientFailure(__func__, VSCP_ERROR_NOT_SUPPORTED);
+  }
+  int lineState;
+  auto line = lockLine(lineState);
+  if (VSCP_ERROR_SUCCESS != lineState) {
+    return lineState;
   }
   if ((channel != binary_channel::send && channel != binary_channel::receive) ||
       frame.empty() || frame.size() > 0x1fff /* 13-bit record length */) {
@@ -1499,6 +1920,28 @@ vscpClientTcp::setfilter(vscpEventFilter &filter)
     return VSCP_ERROR_SUCCESS;
   }
 
+  int rv;
+  auto line = lockLine(rv);
+  if (VSCP_ERROR_SUCCESS != rv) {
+    return rv;
+  }
+  rv = sendServerFilter(filter);
+  if (VSCP_ERROR_SUCCESS == rv) {
+    // Sent again after a reconnect
+    std::lock_guard<std::mutex> lock(m_lineMutex);
+    m_serverFilter  = filter;
+    m_bServerFilter = true;
+  }
+  return rv;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// sendServerFilter
+//
+
+int
+vscpClientTcp::sendServerFilter(vscpEventFilter &filter)
+{
   if (m_bPolling) {
     return m_tcp.doCmdFilter(&filter);
   }
@@ -1540,6 +1983,11 @@ vscpClientTcp::getcount(uint16_t *pcount)
     return VSCP_ERROR_SUCCESS;
   }
 
+  int lineState;
+  auto line = lockLine(lineState);
+  if (VSCP_ERROR_SUCCESS != lineState) {
+    return lineState;
+  }
   *pcount = m_tcp.doCmdDataAvailable();
   return VSCP_ERROR_SUCCESS;
 }
@@ -1551,6 +1999,11 @@ vscpClientTcp::getcount(uint16_t *pcount)
 int
 vscpClientTcp::clear(void)
 {
+  int lineState;
+  auto line = lockLine(lineState);
+  if (VSCP_ERROR_SUCCESS != lineState) {
+    return lineState;
+  }
   if (m_bBinaryMode) {
     std::vector<uint8_t> reply;
     return binaryCommand(binary_channel::receive, binaryClearCommand, reply);
@@ -1590,6 +2043,11 @@ vscpClientTcp::getversion(uint8_t *pmajor, uint8_t *pminor, uint8_t *prelease, u
   if (usesManagedReceive()) {
     return tcpClientFailure(__func__, VSCP_ERROR_NOT_SUPPORTED);
   }
+  int lineState;
+  auto line = lockLine(lineState);
+  if (VSCP_ERROR_SUCCESS != lineState) {
+    return lineState;
+  }
 
   *pbuild = 0;
   return m_tcp.doCmdVersion(pmajor, pminor, prelease);
@@ -1604,6 +2062,11 @@ vscpClientTcp::getinterfaces(std::deque<std::string> &iflist)
 {
   if (usesManagedReceive()) {
     return tcpClientFailure(__func__, VSCP_ERROR_NOT_SUPPORTED);
+  }
+  int lineState;
+  auto line = lockLine(lineState);
+  if (VSCP_ERROR_SUCCESS != lineState) {
+    return lineState;
   }
 
   return m_tcp.doCmdInterfaceList(iflist);

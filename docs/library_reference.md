@@ -454,6 +454,68 @@ calling the raw API. The interface returned by `getTcpReceive()` is for
 inspection only while connected; direct reads or writes would interfere with
 the managed workers.
 
+### Keeping the line open (reconnect and keepalive)
+
+`vscpClientTcp` can keep its line open. Both options are off by default and
+work in every connection mode (default, polling, single-channel, text and
+binary). Set them before `connect()`.
+
+**Reconnect with backoff.** `setReconnect(true, delay, delayMax,
+exponentialBackoff)` starts a supervisor thread after a successful
+`connect()`. When the line is lost it closes all connections of the client and
+opens them again. The first attempt is made at once; then the wait between
+attempts grows from `delay` to `delayMax` seconds, doubling with exponential
+backoff (`delay`, `2*delay`, `4*delay`, ...) or growing by `delay` without it
+(`delay`, `2*delay`, `3*delay`, ...). It starts from `delay` again after each
+successful reconnect. The defaults are 2 s, 60 s and exponential.
+
+- If the first `connect()` fails its error is returned and nothing is
+  retried.
+- While the line is down, `send()` queues the event (at most
+  `VSCP_TCP_CLIENT_MAX_SEND_QUEUE`, 1000, then `VSCP_ERROR_TRM_FULL`) and
+  returns `VSCP_ERROR_SUCCESS`. An event whose send fails because the line was
+  lost is queued first. After the reconnect the queued events are sent, in
+  order, before anything else; an event the server rejects then is logged and
+  dropped. Other commands return `VSCP_ERROR_NOT_CONNECTED` while the line is
+  down.
+- A server-side filter set with `setfilter()` (default and polling mode) is
+  sent again before the receive loop starts.
+- `isConnected()` is false while the line is down, `isReconnecting()` is true
+  and `getSendQueueCount()` gives the number of queued events.
+- `disconnect()` stops the supervisor at once (also during a backoff wait) and
+  drops events that are still queued.
+
+**OS TCP keepalive.** `setKeepAlive(idle)` enables TCP keepalive on the
+sockets: the operating system sends the first probe after `idle` seconds
+without traffic, then one every `idle/3` seconds (at least 1), and reports the
+connection broken after 3 unanswered probes. This keeps NAT and firewall state
+for an idle line and lets a dead line be found without VSCP protocol traffic.
+`VscpRemoteTcpIf::setKeepAlive()` sets it for a single interface. 0 (the
+default) disables it.
+
+```cpp
+vscpClientTcp client;
+client.init("tcp://daemon.example.org:9598", "user", "password", false);
+client.setKeepAlive(30);             // Probe an idle line after 30 s
+client.setReconnect(true, 2, 60);    // 2, 4, 8, ... 60 s between attempts
+client.connect();
+```
+
+The same settings in JSON (`initFromJson()` / `getConfigAsJson()`), with the
+names used by the MQTT client:
+
+```json
+{
+  "keepalive": 30,
+  "reconnect": {
+    "enable": true,
+    "delay": 2,
+    "delay-max": 60,
+    "exponential-backoff": true
+  }
+}
+```
+
 ## UDP and multicast addressing
 
 `vscpClientUdp` and `vscpClientMulticast` support IPv4 and IPv6 destinations.

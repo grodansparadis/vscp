@@ -10,7 +10,9 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <iterator>
 #include <mutex>
@@ -1878,4 +1880,237 @@ TEST_F(TcpTransport, WrapperBinaryConcurrentClientsAndWrites)
   EXPECT_EQ(VSCP_ERROR_SUCCESS, connectResult);
   EXPECT_EQ(VSCP_ERROR_SUCCESS, writeResult);
   EXPECT_EQ(VSCP_ERROR_SUCCESS, first.disconnect());
+}
+
+// ----------------------------------------------------------------------------
+//  Keep the line open: reconnect with backoff
+// ----------------------------------------------------------------------------
+
+namespace {
+
+// Gives the test the reply lines of a command
+class ControlClient : public VscpRemoteTcpIf {
+public:
+  std::string replyLines() const
+  {
+    std::string lines;
+    for (const auto &line : m_inputStrArray) {
+      lines += line;
+    }
+    return lines;
+  }
+};
+
+// Send a control command to the test server on its own connection and
+// return the server reply ("" on failure).
+std::string serverControl(const std::string &command)
+{
+  ControlClient control;
+  control.setConnectTimeout(1);
+  control.setResponseTimeout(400);
+  if (VSCP_ERROR_SUCCESS != control.doCmdOpen(setting("VSCP_TEST_PLAIN"), "control", "secret")) {
+    return "";
+  }
+  std::string reply;
+  if (VSCP_ERROR_SUCCESS == control.doCommand(command + "\r\n")) {
+    reply = control.replyLines();
+  }
+  control.doCmdClose();
+  return reply;
+}
+
+int serverNumber(const std::string &command, const char *key)
+{
+  std::string reply = serverControl(command);
+  size_t pos        = reply.find(key);
+  return (std::string::npos == pos) ? -1 : std::atoi(reply.c_str() + pos + std::strlen(key));
+}
+
+int serverLogins(const std::string &user)
+{
+  return serverNumber("STATS " + user, "logins=");
+}
+
+int serverCount(const std::string &user, const std::string &command)
+{
+  return serverNumber("COUNT " + user + " " + command, "count=");
+}
+
+bool waitUntil(const std::function<bool()> &condition, int ms)
+{
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+  while (std::chrono::steady_clock::now() < deadline) {
+    if (condition()) {
+      return true;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  return condition();
+}
+
+int connectKept(vscpClientTcp &client, const std::string &user, bool singleChannel = false,
+                uint32_t delay = 1, uint32_t delayMax = 1)
+{
+  client.setConnectionTimeout(1000);
+  client.setResponseTimeout(500);
+  int rv = client.init(setting("VSCP_TEST_PLAIN"), user, "secret", false);
+  if (VSCP_ERROR_SUCCESS == rv && singleChannel) {
+    rv = client.setSingleChannelReceiveLoop();
+  }
+  if (VSCP_ERROR_SUCCESS == rv) {
+    rv = client.setReconnect(true, delay, delayMax, true);
+  }
+  client.setKeepAlive(5);
+  return (VSCP_ERROR_SUCCESS == rv) ? client.connect() : rv;
+}
+
+vscpEventEx testEvent(uint16_t type)
+{
+  vscpEventEx ex = {};
+  ex.vscp_class  = 10;
+  ex.vscp_type   = type;
+  ex.sizeData    = 1;
+  ex.data[0]     = 0x55;
+  return ex;
+}
+
+} // namespace
+
+TEST_F(TcpTransport, WrapperReconnectsAndSendsQueuedEventsInOrder)
+{
+  const std::string user = "keep-classic";
+  vscpClientTcp wrapper;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, connectKept(wrapper, user));
+  ASSERT_EQ(2, serverLogins(user)); // Send and receive connection
+
+  // Next login fails, so the line stays down for one backoff wait
+  ASSERT_FALSE(serverControl("REFUSE " + user + " 1").empty());
+  ASSERT_FALSE(serverControl("KICK " + user).empty());
+  ASSERT_TRUE(waitUntil([&] { return wrapper.isReconnecting(); }, 2000));
+  EXPECT_FALSE(wrapper.isConnected() && !wrapper.isReconnecting());
+
+  vscpEventEx first  = testEvent(1);
+  vscpEventEx second = testEvent(2);
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.send(first));
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.send(second));
+  EXPECT_EQ(2u, wrapper.getSendQueueCount());
+  uint8_t major = 0, minor = 0, release = 0, build = 0;
+  EXPECT_EQ(VSCP_ERROR_NOT_CONNECTED, wrapper.getversion(&major, &minor, &release, &build));
+
+  ASSERT_TRUE(waitUntil([&] { return !wrapper.isReconnecting() && wrapper.isConnected(); }, 5000));
+  EXPECT_EQ(0u, wrapper.getSendQueueCount());
+  EXPECT_EQ(2, serverCount(user, "SEND"));
+  EXPECT_EQ(4, serverLogins(user));
+
+  // The line works again
+  vscpEventEx third = testEvent(3);
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.send(third));
+  EXPECT_EQ(3, serverCount(user, "SEND"));
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.disconnect());
+}
+
+TEST_F(TcpTransport, WrapperReconnectWaitsBetweenFailedAttempts)
+{
+  const std::string user = "keep-backoff";
+  vscpClientTcp wrapper;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, connectKept(wrapper, user, false, 1, 1));
+  ASSERT_FALSE(serverControl("REFUSE " + user + " 2").empty());
+  const auto start = std::chrono::steady_clock::now();
+  ASSERT_FALSE(serverControl("KICK " + user).empty());
+  ASSERT_TRUE(waitUntil([&] { return wrapper.isReconnecting(); }, 2000));
+  ASSERT_TRUE(waitUntil([&] { return !wrapper.isReconnecting() && wrapper.isConnected(); }, 6000));
+  // First attempt at once, then two refused attempts 1 s apart
+  const auto elapsed = std::chrono::steady_clock::now() - start;
+  EXPECT_GE(elapsed, std::chrono::milliseconds(1800));
+  EXPECT_LT(elapsed, std::chrono::milliseconds(4500));
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.disconnect());
+}
+
+TEST_F(TcpTransport, WrapperReconnectSendsFilterAgain)
+{
+  const std::string user = "keep-filter";
+  vscpClientTcp wrapper;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, connectKept(wrapper, user));
+  vscpEventFilter filter;
+  vscp_clearVSCPFilter(&filter);
+  filter.filter_class = 10;
+  filter.mask_class   = 0xffff;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, wrapper.setfilter(filter));
+  const int filters = serverCount(user, "SFLT");
+  ASSERT_GE(filters, 1);
+  ASSERT_FALSE(serverControl("KICK " + user).empty());
+  ASSERT_TRUE(waitUntil([&] { return serverCount(user, "SFLT") > filters; }, 4000));
+  ASSERT_TRUE(waitUntil([&] { return !wrapper.isReconnecting() && wrapper.isConnected(); }, 4000));
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.disconnect());
+}
+
+TEST_F(TcpTransport, WrapperSingleChannelReconnects)
+{
+  const std::string user = "keep-single";
+  vscpClientTcp wrapper;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, connectKept(wrapper, user, true));
+  ASSERT_EQ(1, serverLogins(user));
+  ASSERT_FALSE(serverControl("KICK " + user).empty());
+  ASSERT_TRUE(waitUntil([&] { return serverLogins(user) == 2; }, 4000));
+  ASSERT_TRUE(waitUntil([&] { return !wrapper.isReconnecting() && wrapper.isConnected(); }, 4000));
+  vscpEventEx ex = testEvent(4);
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.send(ex));
+  EXPECT_TRUE(waitUntil([&] { return serverCount(user, "SEND") == 1; }, 2000));
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.disconnect());
+}
+
+TEST_F(TcpTransport, WrapperDisconnectStopsReconnectAndDropsQueue)
+{
+  const std::string user = "keep-stop";
+  vscpClientTcp wrapper;
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, connectKept(wrapper, user, false, 5, 5));
+  ASSERT_FALSE(serverControl("REFUSE " + user + " 100").empty());
+  ASSERT_FALSE(serverControl("KICK " + user).empty());
+  ASSERT_TRUE(waitUntil([&] { return wrapper.isReconnecting(); }, 2000));
+  vscpEventEx ex = testEvent(5);
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, wrapper.send(ex));
+  EXPECT_EQ(1u, wrapper.getSendQueueCount());
+
+  // Stops during a 5 s backoff wait without waiting for it
+  const auto start = std::chrono::steady_clock::now();
+  wrapper.disconnect();
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(2));
+  EXPECT_FALSE(wrapper.isReconnecting());
+  EXPECT_EQ(0u, wrapper.getSendQueueCount());
+  EXPECT_FALSE(wrapper.isConnected());
+  EXPECT_NE(VSCP_ERROR_SUCCESS, wrapper.send(ex)); // Not queued any more
+  EXPECT_EQ(0u, wrapper.getSendQueueCount());
+  ASSERT_FALSE(serverControl("REFUSE " + user + " 0").empty());
+}
+
+TEST_F(TcpTransport, WrapperWithoutReconnectStaysDown)
+{
+  const std::string user = "keep-off";
+  vscpClientTcp wrapper;
+  wrapper.setConnectionTimeout(1000);
+  wrapper.setResponseTimeout(500);
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, wrapper.init(setting("VSCP_TEST_PLAIN"), user, "secret", false));
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, wrapper.connect());
+  ASSERT_FALSE(serverControl("KICK " + user).empty());
+  ASSERT_TRUE(waitUntil([&] { return !wrapper.isConnected(); }, 2000));
+  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  EXPECT_EQ(2, serverLogins(user)); // No new logins
+  EXPECT_FALSE(wrapper.isReconnecting());
+  vscpEventEx ex = testEvent(6);
+  EXPECT_NE(VSCP_ERROR_SUCCESS, wrapper.send(ex));
+  EXPECT_EQ(0u, wrapper.getSendQueueCount());
+  wrapper.disconnect();
+}
+
+TEST_F(TcpTransport, WrapperFirstConnectFailureIsReturned)
+{
+  const std::string user = "keep-first";
+  ASSERT_FALSE(serverControl("REFUSE " + user + " 1").empty());
+  vscpClientTcp wrapper;
+  EXPECT_NE(VSCP_ERROR_SUCCESS, connectKept(wrapper, user));
+  EXPECT_FALSE(wrapper.isConnected());
+  EXPECT_FALSE(wrapper.isReconnecting());
+  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  EXPECT_EQ(0, serverLogins(user)); // Nothing retried
+  wrapper.disconnect();
 }

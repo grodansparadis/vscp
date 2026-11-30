@@ -170,6 +170,27 @@ public:
   };
 
   /*!
+      Set OS TCP keepalive for connections opened after this call.
+      When enabled the operating system sends keepalive probes on an idle
+      connection. This keeps NAT/firewall state for the line open and lets a
+      dead line be detected without any VSCP protocol traffic.
+      @param idle Seconds of idle time before the first probe. Probes are then
+          sent every idle/3 seconds (at least 1) and the connection is closed
+          after 3 unanswered probes. 0 disables keepalive (the default).
+   */
+  void setKeepAlive(uint32_t idle = 0)
+  {
+    logDebugEntry(__func__);
+    m_keepAlive = idle;
+  };
+
+  /*!
+      Get OS TCP keepalive idle time
+      @return Idle seconds before the first keepalive probe, 0 if disabled.
+  */
+  uint32_t getKeepAlive(void) const { return m_keepAlive; };
+
+  /*!
       Set response timeout.
       @param to Timeout value in milliseconds.
    */
@@ -847,6 +868,9 @@ private:
 
   /// Server connection timeout in **seconds**
   uint16_t m_connectionTimeOut;
+
+  /// OS TCP keepalive idle time in seconds, 0 = disabled
+  uint32_t m_keepAlive = 0;
 
   /// Server response timeout in milliseconds
   uint32_t m_responseTimeOut;

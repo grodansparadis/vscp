@@ -230,3 +230,57 @@ TEST(VscpClientTcpBinary, PollingAndInvalidConfiguration)
   EXPECT_EQ(VSCP_ERROR_NOT_SUPPORTED, client.sendBinaryFrame({1}));
   EXPECT_EQ(VSCP_ERROR_NOT_SUPPORTED, client.receiveBinaryFrame(frame));
 }
+
+TEST(VscpClientTcpReconnect, DefaultsAndSetters)
+{
+  vscpClientTcp client;
+  EXPECT_FALSE(client.isReconnectEnabled());
+  EXPECT_FALSE(client.isReconnecting());
+  EXPECT_EQ(0u, client.getKeepAlive());
+  EXPECT_EQ(static_cast<uint32_t>(VSCP_TCP_CLIENT_DEFAULT_RECONNECT_DELAY), client.getReconnectDelay());
+  EXPECT_EQ(static_cast<uint32_t>(VSCP_TCP_CLIENT_DEFAULT_RECONNECT_DELAY_MAX), client.getReconnectDelayMax());
+  EXPECT_TRUE(client.isReconnectExponentialBackoff());
+  EXPECT_EQ(0u, client.getSendQueueCount());
+
+  EXPECT_EQ(VSCP_ERROR_PARAMETER, client.setReconnect(true, 0));
+  EXPECT_FALSE(client.isReconnectEnabled());
+
+  // A max below the delay is raised to the delay
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, client.setReconnect(true, 5, 2, false));
+  EXPECT_TRUE(client.isReconnectEnabled());
+  EXPECT_EQ(5u, client.getReconnectDelay());
+  EXPECT_EQ(5u, client.getReconnectDelayMax());
+  EXPECT_FALSE(client.isReconnectExponentialBackoff());
+
+  client.setKeepAlive(30);
+  EXPECT_EQ(30u, client.getKeepAlive());
+}
+
+TEST(VscpClientTcpReconnect, JsonRoundTripAndValidation)
+{
+  vscpClientTcp client;
+  json initial = json::parse(client.getConfigAsJson());
+  EXPECT_EQ(0u, initial["keepalive"].get<uint32_t>());
+  EXPECT_FALSE(initial["reconnect"]["enable"].get<bool>());
+
+  ASSERT_TRUE(client.initFromJson(R"({"keepalive": 20,
+    "reconnect": {"enable": true, "delay": 3, "delay-max": 90, "exponential-backoff": false}})"));
+  EXPECT_EQ(20u, client.getKeepAlive());
+  EXPECT_TRUE(client.isReconnectEnabled());
+  EXPECT_EQ(3u, client.getReconnectDelay());
+  EXPECT_EQ(90u, client.getReconnectDelayMax());
+  EXPECT_FALSE(client.isReconnectExponentialBackoff());
+
+  json configured = json::parse(client.getConfigAsJson());
+  vscpClientTcp restored;
+  ASSERT_TRUE(restored.initFromJson(configured.dump()));
+  EXPECT_EQ(configured, json::parse(restored.getConfigAsJson()));
+
+  // Invalid values are rejected and change nothing
+  EXPECT_FALSE(restored.initFromJson(R"({"reconnect": {"delay": 0}})"));
+  EXPECT_FALSE(restored.initFromJson(R"({"reconnect": {"delay-max": -1}})"));
+  EXPECT_FALSE(restored.initFromJson(R"({"reconnect": true})"));
+  EXPECT_FALSE(restored.initFromJson(R"({"keepalive": -5})"));
+  EXPECT_FALSE(restored.initFromJson(R"({"reconnect": {"enable": "yes"}})"));
+  EXPECT_EQ(configured, json::parse(restored.getConfigAsJson()));
+}

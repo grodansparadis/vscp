@@ -69,6 +69,8 @@
 #else
 #include <dirent.h>
 #include <fcntl.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -1380,6 +1382,44 @@ VscpRemoteTcpIf::Transport::configureTls(VscpRemoteTcpIf &client, const std::str
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// enableKeepAlive
+//
+// Enable OS TCP keepalive on a connected socket. The first probe is sent after
+// idle seconds without traffic, then every idle/3 seconds (at least 1), and the
+// connection is reported broken after 3 unanswered probes.
+// Options the platform does not have are skipped.
+// @return true if keepalive was enabled.
+
+static bool
+enableKeepAlive(Socket socket, uint32_t idle)
+{
+  int on = 1;
+  if (setsockopt(socket, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const char *>(&on), sizeof(on)) != 0) {
+    return false;
+  }
+  // Linux limits the idle time to 32767 seconds
+  int seconds  = static_cast<int>((std::min)(idle, static_cast<uint32_t>(32767)));
+  int interval = (std::max)(1, seconds / 3);
+  int count    = 3;
+  bool ok      = true;
+#if defined(TCP_KEEPIDLE)
+  ok = ok && setsockopt(socket, IPPROTO_TCP, TCP_KEEPIDLE, reinterpret_cast<const char *>(&seconds), sizeof(seconds)) == 0;
+#elif defined(TCP_KEEPALIVE)
+  // macOS name for the idle time
+  ok = ok && setsockopt(socket, IPPROTO_TCP, TCP_KEEPALIVE, reinterpret_cast<const char *>(&seconds), sizeof(seconds)) == 0;
+#endif
+#if defined(TCP_KEEPINTVL)
+  ok = ok && setsockopt(socket, IPPROTO_TCP, TCP_KEEPINTVL, reinterpret_cast<const char *>(&interval), sizeof(interval)) == 0;
+#endif
+#if defined(TCP_KEEPCNT)
+  ok = ok && setsockopt(socket, IPPROTO_TCP, TCP_KEEPCNT, reinterpret_cast<const char *>(&count), sizeof(count)) == 0;
+#endif
+  (void) interval;
+  (void) count;
+  return ok;
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // open
 //
 // Opens a connection to the specified host and port.
@@ -1502,6 +1542,11 @@ VscpRemoteTcpIf::Transport::open(VscpRemoteTcpIf &client, const std::string &hos
     }
   }
   attempts.closeAll();
+
+  if (client.m_keepAlive && !enableKeepAlive(socket, client.m_keepAlive)) {
+    // Not fatal: the line works, it is only not probed while idle.
+    transportError("cannot enable TCP keepalive on %s:%s (error %d)", host.c_str(), port.c_str(), socketError());
+  }
 
   if (tls) {
     // Keep TLS writes on the same SIGPIPE-safe path as plain TCP writes.
