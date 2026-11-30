@@ -426,7 +426,7 @@ CBootDevice_PIC1::deviceInit(cguid& ourguid, uint16_t /*devicecode*/, bool bAbor
 
     memset(event.data, 0, sizeof(event.data));
     event.head       = 0;
-    event.vscp_class = 512;                     // CLASS2.LEVEL1.PROTOCOL
+    event.vscp_class = VSCP_CLASS2_LEVEL1_PROTOCOL;
     event.vscp_type  = (ID_PUT_BASE_INFO >> 8); // Special bootloader command
     memset(event.GUID, 0, 16);                  // We use interface GUID
     event.sizeData = 16;                        // Interface GUID
@@ -504,7 +504,7 @@ CBootDevice_PIC1::deviceInit(cguid& ourguid, uint16_t /*devicecode*/, bool bAbor
 
     // Send message
     event.head       = 0;
-    event.vscp_class = 512;                            // CLASS2.LEVEL1.PROTOCOL
+    event.vscp_class = VSCP_CLASS2_LEVEL1_PROTOCOL;
     event.vscp_type  = VSCP_PIC1_ENTER_BOOTLODER_MODE; // We want to enter bootloader mode
     memset(event.GUID, 0, 16);                         // We use interface GUID
     event.sizeData = 16 + 8;                           // Interface GUID
@@ -748,7 +748,7 @@ CBootDevice_PIC1::writeFirmwareSector(uint8_t *paddr)
   }
   else {
     ex.head       = 0;
-    ex.vscp_class = 512;                     // CLASS2.LEVEL1.PROTOCOL
+    ex.vscp_class = VSCP_CLASS2_LEVEL1_PROTOCOL;
     ex.vscp_type  = (ID_PUT_DATA >> 8);      // 0x1100 >> 0x11
     memset(ex.GUID, 0, 16);                  // We use interface GUID
     ex.sizeData = 16 + 8;                    // Interface GUID
