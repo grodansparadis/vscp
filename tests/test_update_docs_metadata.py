@@ -80,11 +80,29 @@ class UpdateMetadataTest(unittest.TestCase):
     def commits_this_month(self, now=None):
         now = now or datetime.now()
         return int(self.git(
-            "rev-list", "--count", f"--since={now:%Y-%m-01}", "HEAD"
+            "rev-list", "--count", f"--since={now:%Y-%m-01} 00:00:00", "HEAD"
         ))
 
     def test_patch_count_resets_at_month_boundary(self):
         self.assertEqual(1, self.commits_this_month())
+
+    def test_commits_early_on_the_first_are_counted(self):
+        # A commit one second into the month counts at any time of day (a
+        # date without a time in --since is that date at the current time)
+        month_start = datetime.now().replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        )
+        self.commit(
+            "Early on the first", allow_empty=True,
+            timestamp=f"@{int(month_start.timestamp()) + 1} +0000",
+        )
+        self.assertEqual(2, self.commits_this_month())
+        result = self.update("--prepare-commit")
+        self.assertEqual(0, result.returncode, result.stderr)
+        version = ET.fromstring(self.variables.read_text(encoding="utf-8")).findtext(
+            "document-version"
+        )
+        self.assertEqual(3, int(version.split(".")[3]))
 
     def update(self, *args, env=None):
         return subprocess.run(
@@ -180,7 +198,7 @@ class UpdateMetadataTest(unittest.TestCase):
 
         remote_count = int(self.git(
             "--git-dir", str(remote), "rev-list", "--count",
-            f"--since={datetime.now():%Y-%m-01}", "main",
+            f"--since={datetime.now():%Y-%m-01} 00:00:00", "main",
         ))
         xml = self.git("--git-dir", str(remote), "show", "main:docs/variables.xml")
         version = ET.fromstring(xml).findtext("document-version")

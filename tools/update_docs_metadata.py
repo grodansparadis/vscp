@@ -40,7 +40,9 @@ def _validate_revision_day(header: str) -> None:
 
 def _commit_count(now: datetime, *, strict: bool = False) -> int:
     """Return the number of commits in the current month reachable from HEAD."""
-    month_start = now.strftime("%Y-%m-01")
+    # With a time: git reads a date alone as that date at the current time of
+    # day, which leaves out the commits of the 1st made before that time
+    month_start = now.strftime("%Y-%m-01 00:00:00")
     try:
         result = subprocess.run(
             [
