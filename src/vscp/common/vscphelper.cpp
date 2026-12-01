@@ -3181,7 +3181,8 @@ vscp_getMeasurementZone(const vscpEvent *pev)
       return helperLogNegativeResult(__func__, VSCP_ERROR_ERROR);
     }
 
-    return pev->pdata[2];
+    // Data is index, zone, subzone, unit, ... - zone is the second byte
+    return pev->pdata[1];
   }
   else if ((VSCP_CLASS2_MEASUREMENT_FLOAT == pev->vscp_class)) {
 
@@ -3190,7 +3191,8 @@ vscp_getMeasurementZone(const vscpEvent *pev)
       return helperLogNegativeResult(__func__, VSCP_ERROR_ERROR);
     }
 
-    return pev->pdata[2];
+    // Data is index, zone, subzone, unit, value - zone is the second byte
+    return pev->pdata[1];
   }
 
   return helperLogNegativeResult(__func__, VSCP_ERROR_ERROR);
@@ -3275,7 +3277,7 @@ vscp_getMeasurementSubZone(const vscpEvent *pev)
       return helperLogNegativeResult(__func__, VSCP_ERROR_ERROR);
     }
 
-    return pev->pdata[offset + 2];
+    return pev->pdata[2];
   }
   else if ((VSCP_CLASS2_MEASUREMENT_FLOAT == pev->vscp_class)) {
 

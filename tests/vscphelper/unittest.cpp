@@ -4761,6 +4761,58 @@ TEST(VscpHelper, getMeasurementAsFloatRejectsNonFinite)
     EXPECT_EQ(0.0f, vscp_getMeasurementAsFloat(negInf, 5));
 }
 
+// Zone and subzone: data is index, zone, subzone, ... (CLASS2.LEVEL1 with the GUID in front)
+TEST(VscpHelper, getMeasurementZoneAndSubZone)
+{
+    // CLASS2.MEASUREMENT_FLOAT (1060) and CLASS2.MEASUREMENT_STR (1040)
+    vscpEvent *pev = nullptr;
+    ASSERT_TRUE(vscp_newEvent(&pev));
+    ASSERT_TRUE(vscp_makeLevel2FloatMeasurementEvent(pev, VSCP_TYPE_MEASUREMENT_TEMPERATURE, 21.5, 1, 3, 33, 44));
+    EXPECT_EQ(33, vscp_getMeasurementZone(pev));
+    EXPECT_EQ(44, vscp_getMeasurementSubZone(pev));
+    EXPECT_EQ(3, vscp_getMeasurementSensorIndex(pev));
+    vscp_deleteEvent_v2(&pev);
+
+    ASSERT_TRUE(vscp_newEvent(&pev));
+    ASSERT_TRUE(vscp_makeLevel2StringMeasurementEvent(pev, VSCP_TYPE_MEASUREMENT_TEMPERATURE, 21.5, 1, 3, 33, 44));
+    EXPECT_EQ(33, vscp_getMeasurementZone(pev));
+    EXPECT_EQ(44, vscp_getMeasurementSubZone(pev));
+    vscp_deleteEvent_v2(&pev);
+
+    vscpEventEx ex;
+    memset(&ex, 0, sizeof(ex));
+    ASSERT_TRUE(vscp_makeLevel2FloatMeasurementEventEx(&ex, VSCP_TYPE_MEASUREMENT_TEMPERATURE, 21.5, 1, 3, 33, 44));
+    EXPECT_EQ(33, vscp_getMeasurementZoneEx(&ex));
+    EXPECT_EQ(44, vscp_getMeasurementSubZoneEx(&ex));
+
+    // CLASS1.MEASUREZONE (65) and as CLASS2.LEVEL1 (512 + 65, GUID first)
+    uint8_t zoneData[6] = { 3, 33, 44, 0x80, 0x01, 0x02 };
+    vscpEvent e;
+    memset(&e, 0, sizeof(e));
+    e.vscp_class = VSCP_CLASS1_MEASUREZONE;
+    e.vscp_type  = VSCP_TYPE_MEASUREMENT_TEMPERATURE;
+    e.sizeData   = sizeof(zoneData);
+    e.pdata      = zoneData;
+    EXPECT_EQ(33, vscp_getMeasurementZone(&e));
+    EXPECT_EQ(44, vscp_getMeasurementSubZone(&e));
+
+    uint8_t level1Data[16 + 6] = { 0 };
+    memcpy(level1Data + 16, zoneData, sizeof(zoneData));
+    e.vscp_class = VSCP_CLASS2_LEVEL1_MEASUREZONE;
+    e.sizeData   = sizeof(level1Data);
+    e.pdata      = level1Data;
+    EXPECT_EQ(33, vscp_getMeasurementZone(&e));
+    EXPECT_EQ(44, vscp_getMeasurementSubZone(&e));
+
+    // No zone in CLASS1.MEASUREMENT
+    uint8_t measData[3] = { 0x80, 0x01, 0x02 };
+    e.vscp_class = VSCP_CLASS1_MEASUREMENT;
+    e.sizeData   = sizeof(measData);
+    e.pdata      = measData;
+    EXPECT_EQ(0, vscp_getMeasurementZone(&e));
+    EXPECT_EQ(0, vscp_getMeasurementSubZone(&e));
+}
+
 // Entry point for Google Test
 int main(int argc, char **argv)
 {
