@@ -337,3 +337,6 @@ CPackSourceConfig.cmake
 
 # Built by the vscphelper unit tests, not to be committed
 tests/vscphelper/test_vscphelper
+
+# Codacy tooling
+.codacy/

@@ -1,5 +1,0 @@
-runtimes:
-    - python@3.11.11
-tools:
-    - pylint@4.0.5
-    - trivy@0.70.0
