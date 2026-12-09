@@ -48,7 +48,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2026-11-30 11:19:06.171790
+                        Generated: 2026-12-04 15:46:51.765416
 */
  
 #ifndef VSCP_TYPE_H

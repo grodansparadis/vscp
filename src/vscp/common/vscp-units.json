@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-30 11:19:06.618652",
+  "generated": "2026-12-04 15:46:53.309002",
   "source": "https://github.com/grodansparadis/vscp-classes",
   "description": "Measurement units of CLASS1.MEASUREMENT (class 10), used by all measurement classes. conversion0 converts a value in the unit to unit 0, conversion converts a unit 0 value to the unit. {{{val}}} is the value.",
   "units": [
