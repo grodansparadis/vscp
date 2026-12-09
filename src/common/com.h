@@ -26,6 +26,7 @@
 #define H_COM_H
 
 #include <fcntl.h>
+#include <pthread.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,7 +59,8 @@ public:
    */
   Comm(const char *Device)
   {
-    m_fd = 0;
+    pthread_mutex_init(&m_mutex, NULL);
+    m_fd = -1; // Not open
     open(Device);
   }
 
@@ -66,7 +68,11 @@ public:
           Constructor
           \param fd Open a device from a descriptor
    */
-  Comm(int fd) { m_fd = fd; }
+  Comm(int fd)
+  {
+    pthread_mutex_init(&m_mutex, NULL);
+    m_fd = fd;
+  }
 
   /// Destructor
   virtual ~Comm(void);
@@ -86,13 +92,14 @@ public:
 
   /*!
                 Get file descriptor
+                \return The descriptor, or -1 if the port is not open
    */
   int getFD(void) { return m_fd; }
 
   /*!
                 Return true if interface is open.
    */
-  bool isOpen(void) { return (getFD() ? true : false); };
+  bool isOpen(void) { return (getFD() >= 0); };
 
   /*!
                 Set port parameters
