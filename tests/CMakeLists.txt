@@ -26,6 +26,7 @@ endif()
 
 # Add subdirectories for individual tests
 add_subdirectory(guid)
+add_subdirectory(can4vscp-serial)
 add_subdirectory(vscpdatetime)
 add_subdirectory(vscphelper)
 add_subdirectory(vscpunits)
@@ -69,6 +70,7 @@ add_custom_target(test_fetchcontent
 # Build the list of test commands and dependencies
 set(TEST_COMMANDS
     COMMAND ${CMAKE_CURRENT_BINARY_DIR}/guid/unittest_guid
+    COMMAND ${CMAKE_CURRENT_BINARY_DIR}/can4vscp-serial/unittest_can4vscp_serial
     COMMAND ${CMAKE_CURRENT_BINARY_DIR}/vscpdatetime/unittest_datetime
     COMMAND ${CMAKE_CURRENT_BINARY_DIR}/vscphelper/unittest_vscphelper
     COMMAND $<TARGET_FILE:unittest_core_logging>
@@ -88,7 +90,7 @@ set(TEST_COMMANDS
     COMMAND ${CMAKE_CURRENT_BINARY_DIR}/vscp-client-tcp/unittest_vscp_client_tcp
 )
 set(TEST_DEPENDS
-    test_fetchcontent check_tables_remote_class unittest_guid unittest_datetime unittest_vscphelper unittest_mdfparser
+    test_fetchcontent check_tables_remote_class unittest_guid unittest_can4vscp_serial unittest_datetime unittest_vscphelper unittest_mdfparser
     unittest_core_logging logging_core_c_host unittest_util_logging logging_header_standalone
     unittest_tcpiptls unittest_tcp_transport unittest_register_level2 unittest_vscp_client_base unittest_vscp_client_canal
     unittest_vscp_client_level2

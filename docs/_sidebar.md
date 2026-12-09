@@ -13,6 +13,7 @@
 
 * Developers
  * [Source code guide](source-code.md)
+ * [CAN4VSCP serial protocol](vscp-can4vscp-serial.md)
 
 * Appendix
   * [VSCP repositories](appendix_repositories.md)

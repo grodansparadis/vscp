@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- New `vscp-can4vscp-serial.h/.cpp` (src/vscp/common, in `vscp_util`): the host side of the CAN4VSCP serial protocol, moved out of the vscpl1drv-can4vscp driver. Frame building with byte stuffing and CRC, an incremental decoder for the received byte stream, parsers for CAN frames (single, multi, timestamped), command replies and capabilities (both the four and the two byte form), baud rate codes and frame type names. No I/O and no global state. Protocol and API in docs/vscp-can4vscp-serial.md, tests in tests/can4vscp-serial
+
 ## v26.12.1.3 - 2026-12-01
 
 - tools/update_docs_metadata.py counts the commits of the month from 00:00 on the 1st. `git rev-list --since=YYYY-MM-01` reads a date alone as that date at the current time of day, so commits of the 1st made before that time were not counted (the version number was too low) and on the 1st the metadata workflow failed with "A valid Git commit count is required"
