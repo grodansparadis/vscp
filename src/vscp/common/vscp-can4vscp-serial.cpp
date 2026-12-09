@@ -29,13 +29,29 @@
 
 #include "vscp-can4vscp-serial.h"
 
-#include <crc8.h>
-
 #include <stddef.h>
 #include <string.h>
 
 // Largest parameter block for the command/config builders
 #define MAX_PARAM_SIZE 15
+
+///////////////////////////////////////////////////////////////////////////////
+// crc8_update
+//
+// CRC-8, polynomial x^8 + x^2 + x + 1 (0x07), computed bit by bit. Frames are
+// short, and with no table there is no shared state to initialise, so any
+// number of threads can build and parse frames at the same time.
+//
+
+static uint8_t
+crc8_update(uint8_t crc, uint8_t c)
+{
+  crc ^= c;
+  for (int i = 0; i < 8; i++) {
+    crc = (uint8_t) ((crc & 0x80) ? ((crc << 1) ^ 0x07) : (crc << 1));
+  }
+  return crc;
+}
 
 ///////////////////////////////////////////////////////////////////////////////
 // vscp_can4vscp_add_escaped
@@ -45,7 +61,7 @@ uint8_t
 vscp_can4vscp_add_escaped(uint8_t *p, uint8_t c, uint8_t *pcrc)
 {
   if (NULL != pcrc) {
-    crc8(pcrc, c); // An escaped DLE is only counted once
+    *pcrc = crc8_update(*pcrc, c); // An escaped DLE is only counted once
   }
 
   p[0] = c;
@@ -77,7 +93,10 @@ vscp_can4vscp_build_frame(uint8_t *pbuf,
     return 0;
   }
 
-  init_crc8(); // Builds the table the first time only
+  // The returned length must be able to hold the worst case frame
+  if (lenPayload > VSCP_CAN4VSCP_MAX_BUILD_PAYLOAD) {
+    return 0;
+  }
 
   // Start of frame
   pbuf[pos++] = DLE;
@@ -347,10 +366,8 @@ vscp_can4vscp_check_crc(const uint8_t *pbuf, uint16_t len)
     return 0;
   }
 
-  init_crc8();
-
   for (uint16_t i = 0; i < (uint16_t) (len - 1); i++) {
-    crc8(&crc, pbuf[i]);
+    crc = crc8_update(crc, pbuf[i]);
   }
 
   return (crc == pbuf[len - 1]);

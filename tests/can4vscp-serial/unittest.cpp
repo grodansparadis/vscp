@@ -21,7 +21,7 @@
 namespace {
 
 // Reference CRC-8 (polynomial x^8 + x^2 + x + 1, initial value 0),
-// bit by bit, independent of the table driven crc8.c
+// bit by bit
 uint8_t
 refCrc(const std::vector<uint8_t> &data)
 {
@@ -167,6 +167,22 @@ TEST(Can4vscpSerial, BuildFrameRejectsBadArguments)
   uint8_t buf[64];
   EXPECT_EQ(0, vscp_can4vscp_build_frame(NULL, 0, 0, 0, 0, NULL, 0));
   EXPECT_EQ(0, vscp_can4vscp_build_frame(buf, 0, 0, 0, 1, NULL, 1));
+}
+
+TEST(Can4vscpSerial, BuildFrameLargestPayload)
+{
+  // The largest accepted all-DLE payload gives a length that still fits
+  const uint16_t n = VSCP_CAN4VSCP_MAX_BUILD_PAYLOAD;
+  std::vector<uint8_t> payload(n + 1, DLE);
+  std::vector<uint8_t> buf(VSCP_CAN4VSCP_STUFFED_SIZE(n + 1), 0);
+  uint16_t len = vscp_can4vscp_build_frame(buf.data(), DLE, DLE, DLE, n, payload.data(), n);
+  EXPECT_GT(len, 2 * n);
+  EXPECT_LE(len, VSCP_CAN4VSCP_STUFFED_SIZE(n));
+  EXPECT_EQ(DLE, buf[len - 2]);
+  EXPECT_EQ(ETX, buf[len - 1]);
+
+  // One byte more could wrap the length, so it is refused
+  EXPECT_EQ(0, vscp_can4vscp_build_frame(buf.data(), 0, 0, 0, n + 1, payload.data(), n + 1));
 }
 
 TEST(Can4vscpSerial, BuildCanalFrame)
@@ -358,6 +374,14 @@ TEST(Can4vscpSerial, DecoderNullBuffer)
 //-----------------------------------------------------------------------------
 // Frame parsing
 //-----------------------------------------------------------------------------
+
+TEST(Can4vscpSerial, CrcCheckValue)
+{
+  // Standard CRC-8 check value: "123456789" gives 0xF4
+  uint8_t data[] = { '1', '2', '3', '4', '5', '6', '7', '8', '9', 0xF4 };
+  EXPECT_NE(0, vscp_can4vscp_check_crc(data, sizeof(data)));
+  EXPECT_EQ(0xF4, refCrc(std::vector<uint8_t>(data, data + 9)));
+}
 
 TEST(Can4vscpSerial, CheckCrc)
 {

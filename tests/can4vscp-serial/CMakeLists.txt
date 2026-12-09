@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.10)
 
 # Unit tests for the CAN4VSCP serial protocol (vscp-can4vscp-serial.cpp).
 #
-# The code under test has no dependencies besides crc8.c, so the test is
+# The code under test has no dependencies, so the test is
 # built from the sources directly and can also be built on its own:
 #
 #   cmake -S tests/can4vscp-serial -B build-can4vscp && cmake --build build-can4vscp
@@ -23,7 +23,6 @@ set(VSCP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 add_executable(unittest_can4vscp_serial
     unittest.cpp
     ${VSCP_ROOT}/src/vscp/common/vscp-can4vscp-serial.cpp
-    ${VSCP_ROOT}/src/common/crc8.c
 )
 
 target_include_directories(unittest_can4vscp_serial PRIVATE

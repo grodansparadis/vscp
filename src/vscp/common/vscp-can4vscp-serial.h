@@ -128,6 +128,10 @@
 // frames, capabilities, ACK/NACK).
 #define VSCP_CAN4VSCP_SMALL_FRAME_BUFFER_SIZE VSCP_CAN4VSCP_STUFFED_SIZE(16)
 
+// Largest payload vscp_can4vscp_build_frame accepts: the worst case stuffed
+// frame must fit in its uint16_t return value.
+#define VSCP_CAN4VSCP_MAX_BUILD_PAYLOAD ((0xffff - VSCP_CAN4VSCP_STUFFED_SIZE(0)) / 2)
+
 // Extended CAN id flag in vscp_can4vscp_canal_msg_t::flags (same value as
 // CANAL_IDFLAG_EXTENDED). The serial protocol only carries extended frames.
 #define VSCP_CAN4VSCP_FLAG_EXTENDED 0x00000001
@@ -240,9 +244,11 @@ vscp_can4vscp_add_escaped(uint8_t *p, uint8_t c, uint8_t *pcrc);
   @param sizePayload Payload size written in the header. This is normally
     lenPayload.
   @param pPayload Payload, can be NULL if lenPayload is zero.
-  @param lenPayload Number of payload bytes.
-  @return Number of bytes written, or zero if pbuf is NULL or pPayload is
-    NULL with a non zero lenPayload.
+  @param lenPayload Number of payload bytes, at most
+    VSCP_CAN4VSCP_MAX_BUILD_PAYLOAD so that the length of the worst case
+    stuffed frame fits in the return value.
+  @return Number of bytes written, or zero if pbuf is NULL, pPayload is
+    NULL with a non zero lenPayload or lenPayload is too large.
 */
 uint16_t
 vscp_can4vscp_build_frame(uint8_t *pbuf,

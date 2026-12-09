@@ -9,9 +9,9 @@ CANAL driver uses it.
 
 The code builds frames, decodes the received byte stream and parses
 replies. It does no I/O and keeps no global state, so one copy serves any
-number of connections. It is part of the `vscp_util` library and only
-needs `src/common/crc8.c`, so it can also be compiled into a program on
-its own.
+number of connections, also from several threads at once. It is part of
+the `vscp_util` library and has no other dependencies, so it can also be
+compiled into a program on its own.
 
 The adapter end is in the vscp-firmware repository
 (`src/vscp-can4vscp-adapter.c`, documented in
