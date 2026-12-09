@@ -154,7 +154,10 @@ its length (zero on bad arguments). Write the bytes to the serial port.
 
 A buffer of `VSCP_CAN4VSCP_SMALL_FRAME_BUFFER_SIZE` bytes holds any frame
 from the builders except `vscp_can4vscp_build_frame`, which needs
-`VSCP_CAN4VSCP_STUFFED_SIZE(payload length)` bytes.
+`VSCP_CAN4VSCP_STUFFED_SIZE(payload length)` bytes. `vscp_can4vscp_build_frame`
+accepts at most `VSCP_CAN4VSCP_MAX_BUILD_PAYLOAD` (32 759) payload bytes, so
+that the worst case frame length fits in its `uint16_t` return value; it
+returns 0 for a larger payload.
 
 ```c
 uint8_t buf[VSCP_CAN4VSCP_SMALL_FRAME_BUFFER_SIZE];
