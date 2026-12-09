@@ -57,6 +57,12 @@ Defines remote variable codes for VSCP daemon decision matrix.
 ## vscp-serial.h
 Serial interface handling definitions for VSCP.
 
+## vscp-can4vscp-serial.cpp and vscp-can4vscp-serial.h
+CAN4VSCP serial protocol, host side: frame building with byte stuffing and CRC,
+an incremental decoder for the received byte stream, parsers for CAN frames,
+command replies and capabilities, and the serial baud rate codes. Used by the
+vscpl1drv-can4vscp driver. See [the protocol description](../../../docs/vscp-can4vscp-serial.md).
+
 ## mdf.cpp and mdf.h
 Classes to handle MDF (Module Description/Definition Files) files.                
 

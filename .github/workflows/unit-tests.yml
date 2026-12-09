@@ -53,6 +53,8 @@ jobs:
         cmake --build . --target test_fetchcontent
         echo "Running GUID tests..."
         ./guid/unittest_guid
+        echo "Running CAN4VSCP serial protocol tests..."
+        ./can4vscp-serial/unittest_can4vscp_serial
         echo "Running DateTime tests..."
         ./vscpdatetime/unittest_datetime
         echo "Running VscpHelper tests..."
@@ -121,6 +123,8 @@ jobs:
         cmake --build . --target test_fetchcontent
         echo "Running GUID tests..."
         ./guid/unittest_guid
+        echo "Running CAN4VSCP serial protocol tests..."
+        ./can4vscp-serial/unittest_can4vscp_serial
         echo "Running DateTime tests..."
         ./vscpdatetime/unittest_datetime
         echo "Running VscpHelper tests..."

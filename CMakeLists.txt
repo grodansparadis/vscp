@@ -246,6 +246,7 @@ add_library(vscp_util SHARED
     ${CMAKE_CURRENT_SOURCE_DIR}/src/common/vscpmd5.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/common/crc.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/common/crc8.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/vscp/common/vscp-can4vscp-serial.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/common/vscp-aes.c
     ${CMAKE_CURRENT_SOURCE_DIR}/src/common/randpassword.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/common/configfile.cpp

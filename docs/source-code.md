@@ -96,7 +96,7 @@ target_link_libraries(my_application PRIVATE VSCP::vscp_common)
 |---|---|---|
 | `vscp_all` | `vscp-all.cpp` plus every component target | Aggregate of all VSCP libraries, including GUID, MDF, and utility targets |
 | `vscp_common` | `vscp-common.cpp` plus transitive client/core targets | Compatibility aggregate; the simplest general-purpose link target |
-| `vscp_util` | Base64, MD5, CRC, AES, random passwords, configuration files, and helper logging (sources in `src/common`) | Low-level utilities used by every other target |
+| `vscp_util` | Base64, MD5, CRC, AES, random passwords, configuration files, helper logging (sources in `src/common`), and the CAN4VSCP serial protocol (`vscp-can4vscp-serial.cpp`) | Low-level utilities used by every other target |
 | `vscp_core` | Helpers, date/time, remote TCP interface, CANAL device interface, XML configuration, registers, HLO, and units | Non-connection protocol and model functionality |
 | `vscp_guid` | `guid.cpp` | C++ GUID value type |
 | `vscp_guidparser` | `vscp-guid-parser.c` | C GUID parser |
@@ -264,6 +264,7 @@ implementation file.
 | `vscpd-caps.h` | Server/device capability bit definitions |
 | `vscp-debug.h` | Debug category flags |
 | `vscp-serial.h` | Serial framing and interface definitions |
+| `vscp-can4vscp-serial.*` | CAN4VSCP serial protocol, host side: frame building, byte stream decoder, payload parsers, and baud rate codes. See [vscp-can4vscp-serial.md](vscp-can4vscp-serial.md) |
 | `version.h` | Shared source version definitions |
 | `vscp-common.cpp`, `vscp-all.cpp` | Empty translation units used to create the aggregate targets |
 
@@ -413,6 +414,7 @@ vscp-binary-protocol.h
 vscp-bootdevice-pic1.cpp / vscp-bootdevice-pic1.h
 vscp-bootdevice-vscp.cpp / vscp-bootdevice-vscp.h
 vscp-bootdevice.cpp / vscp-bootdevice.h
+vscp-can4vscp-serial.cpp / vscp-can4vscp-serial.h
 vscp-class.h
 vscp-client-base.cpp / vscp-client-base.h
 vscp-client-canal.cpp / vscp-client-canal.h
