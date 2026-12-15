@@ -1889,9 +1889,17 @@ write_data(void *ptr, size_t size, size_t nmemb, void *userdata)
 }
 
 CURLcode
-CMDF::downLoadMDF(const std::string &url, const std::string &tempFileName)
+CMDF::downLoadMDF(const std::string &urlIn, const std::string &tempFileName)
 {
   CURLcode res = CURLE_FAILED_INIT;
+
+  // A node stores its MDF location without the scheme (standard registers
+  // 0xE0-0xFF hold at most 32 characters, "http://" is not included), so a
+  // location without one is fetched over http.
+  std::string url = urlIn;
+  if (std::string::npos == url.find("://")) {
+    url = "http://" + url;
+  }
 
   // Only plain or secure HTTP. (Redirects to e.g. file:// are refused.)
   if ((0 != url.compare(0, 7, "http://")) && (0 != url.compare(0, 8, "https://"))) {

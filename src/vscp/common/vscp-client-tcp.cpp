@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <exception>
 #include <limits>
 #include <memory>
@@ -1749,10 +1750,15 @@ vscpClientTcp::receive(vscpEvent &ev)
   }
 
   // The worker thread owns the receive connection and queues events
-  if (nullptr != m_pworkerthread) {
+  if (workerQueueReceive()) {
     return popReceiveList(ev, true);
   }
 
+  int lineState;
+  auto line = lockLine(lineState);
+  if (VSCP_ERROR_SUCCESS != lineState) {
+    return lineState;
+  }
   return m_tcp.doCmdReceive(&ev);
 }
 
@@ -1768,7 +1774,7 @@ vscpClientTcp::receive(vscpEventEx &ex)
   }
 
   // The worker thread owns the receive connection and queues events
-  if (nullptr != m_pworkerthread) {
+  if (workerQueueReceive()) {
     vscpEvent ev = {};
     int rv = popReceiveList(ev, true);
     if (VSCP_ERROR_SUCCESS == rv && !vscp_convertEventToEventEx(&ex, &ev)) {
@@ -1778,6 +1784,11 @@ vscpClientTcp::receive(vscpEventEx &ex)
     return rv;
   }
 
+  int lineState;
+  auto line = lockLine(lineState);
+  if (VSCP_ERROR_SUCCESS != lineState) {
+    return lineState;
+  }
   return m_tcp.doCmdReceiveEx(&ex);
 }
 
@@ -1819,6 +1830,10 @@ vscpClientTcp::receiveBlocking(vscpEvent &ev, long timeout)
       tcpClientFailure(__func__, VSCP_ERROR_INVALID_FRAME);
   }
 
+  if (commandChannelReceive()) {
+    return receiveBlockingFromServer([this, &ev]() { return receive(ev); }, timeout);
+  }
+
   if (-1 == vscp_sem_wait(&m_semReceiveQueue, timeout)) {
     if (errno == ETIMEDOUT) {
       return VSCP_ERROR_TIMEOUT;
@@ -1828,7 +1843,7 @@ vscpClientTcp::receiveBlocking(vscpEvent &ev, long timeout)
     }
   }
 
-  if (nullptr != m_pworkerthread) {
+  if (workerQueueReceive()) {
     return popReceiveList(ev, false);
   }
 
@@ -1846,6 +1861,10 @@ vscpClientTcp::receiveBlocking(vscpEventEx &ex, long timeout)
     return receiveSingleChannel(ex, timeout, true);
   }
 
+  if (commandChannelReceive()) {
+    return receiveBlockingFromServer([this, &ex]() { return receive(ex); }, timeout);
+  }
+
   if (-1 == vscp_sem_wait(&m_semReceiveQueue, timeout)) {
     if (errno == ETIMEDOUT) {
       return VSCP_ERROR_TIMEOUT;
@@ -1855,7 +1874,7 @@ vscpClientTcp::receiveBlocking(vscpEventEx &ex, long timeout)
     }
   }
 
-  if (nullptr != m_pworkerthread) {
+  if (workerQueueReceive()) {
     vscpEvent ev = {};
     int rv = popReceiveList(ev, false);
     if (VSCP_ERROR_SUCCESS == rv && !vscp_convertEventToEventEx(&ex, &ev)) {
@@ -1885,6 +1904,10 @@ vscpClientTcp::receiveBlocking(canalMsg &msg, long timeout)
       tcpClientFailure(__func__, VSCP_ERROR_INVALID_FRAME);
   }
 
+  if (commandChannelReceive()) {
+    return receiveBlockingFromServer([this, &msg]() { return receive(msg); }, timeout);
+  }
+
   if (-1 == vscp_sem_wait(&m_semReceiveQueue, timeout)) {
     if (errno == ETIMEDOUT) {
       return VSCP_ERROR_TIMEOUT;
@@ -1894,7 +1917,7 @@ vscpClientTcp::receiveBlocking(canalMsg &msg, long timeout)
     }
   }
 
-  if (nullptr != m_pworkerthread) {
+  if (workerQueueReceive()) {
     vscpEvent ev = {};
     int rv = popReceiveList(ev, false);
     if (VSCP_ERROR_SUCCESS == rv && !vscp_convertEventToCanal(&msg, &ev)) {
@@ -1905,6 +1928,32 @@ vscpClientTcp::receiveBlocking(canalMsg &msg, long timeout)
   }
 
   return receive(msg);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// receiveBlockingFromServer
+//
+
+int
+vscpClientTcp::receiveBlockingFromServer(const std::function<int(void)> &fetch, long timeout)
+{
+  if (timeout < 0) {
+    return tcpClientFailure(__func__, VSCP_ERROR_PARAMETER);
+  }
+  auto start = std::chrono::steady_clock::now();
+  for (;;) {
+    int rv = fetch();
+    if (VSCP_ERROR_SUCCESS == rv) {
+      return rv;
+    }
+    if (!m_tcp.isConnected()) {
+      return VSCP_ERROR_NOT_CONNECTED;
+    }
+    if (std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(timeout)) {
+      return VSCP_ERROR_TIMEOUT;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1975,7 +2024,7 @@ vscpClientTcp::getcount(uint16_t *pcount)
     return VSCP_ERROR_SUCCESS;
   }
 
-  if (nullptr != m_pworkerthread) {
+  if (workerQueueReceive()) {
     pthread_mutex_lock(&m_mutexReceiveQueue);
     size_t cnt = m_receiveList.size();
     pthread_mutex_unlock(&m_mutexReceiveQueue);

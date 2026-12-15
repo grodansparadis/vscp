@@ -31,6 +31,28 @@ TEST(parseMDF, Test_MDF_Download)
 
 //-----------------------------------------------------------------------------
 
+// A node gives its MDF location without "http://" (standard registers
+// 0xE0-0xFF), so a location without a scheme is fetched over http
+TEST(parseMDF, Test_MDF_Download_No_Scheme)
+{
+  CMDF mdf;
+
+  std::string temppath = "/tmp/test-noscheme.mdf";
+  std::string url      = "www.eurosource.se/paris_010.xml";
+  ASSERT_EQ(CURLE_OK, mdf.downLoadMDF(url, temppath));
+}
+
+// Schemes other than http and https are still refused
+TEST(parseMDF, Test_MDF_Download_Other_Scheme_Refused)
+{
+  CMDF mdf;
+
+  ASSERT_EQ(CURLE_UNSUPPORTED_PROTOCOL, mdf.downLoadMDF("file:///etc/hostname", "/tmp/test-file.mdf"));
+  ASSERT_EQ(CURLE_UNSUPPORTED_PROTOCOL, mdf.downLoadMDF("ftp://www.eurosource.se/paris_010.xml", "/tmp/test-ftp.mdf"));
+}
+
+//-----------------------------------------------------------------------------
+
 TEST(parseMDF, Invalid_Path)
 {
   CMDF mdf;

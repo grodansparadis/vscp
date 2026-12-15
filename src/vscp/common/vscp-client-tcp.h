@@ -647,6 +647,30 @@ private:
   void clearReceiveList(void);
 
   /*!
+      True when receive(), receiveBlocking() and getcount() must ask the
+      server on the main (command) connection instead of using the worker
+      receive queue: the two connection worker runs and a callback takes
+      its events, so the worker queues nothing. The server keeps a queue
+      for every connection, so the events are there too. Used by callers
+      that set a callback and still wait for answers with receive(), as
+      the register functions do in the VSCP Works node configuration.
+  */
+  bool commandChannelReceive(void)
+  {
+    return (nullptr != m_pworkerthread) && !m_bPolling && (isCallbackEvActive() || isCallbackExActive());
+  }
+
+  /// True when events are taken from the worker receive queue
+  bool workerQueueReceive(void) { return (nullptr != m_pworkerthread) && !commandChannelReceive(); }
+
+  /*!
+      receiveBlocking() for commandChannelReceive(): ask the server until an
+      event comes or timeout milliseconds have passed.
+      @param fetch Takes one event, returns VSCP_ERROR_SUCCESS when it did
+  */
+  int receiveBlockingFromServer(const std::function<int(void)> &fetch, long timeout);
+
+  /*!
       The main interface is always opened. The receive interface is opened
       only in two-channel mode. Polling and single-channel modes use the main
       interface for both sending and receiving.

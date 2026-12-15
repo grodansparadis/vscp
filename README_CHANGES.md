@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- MDF download (`CMDF::downLoadMDF()`): a location without a scheme was refused ("Unsupported URL scheme"), but nodes store it that way (standard registers 0xE0-0xFF, at most 32 characters, "http://" not included), so VSCP Works could not load the MDF of a node. A location without a scheme is fetched over http again; schemes other than http and https are still refused. Tests added
+- TCP/IP client (`vscpClientTcp`): with two connections (`bpoll` off) and a receive callback set, `receive()`, `receiveBlocking()` and `getcount()` never saw an event: the worker queues events only when no callback is set, and since 2026-11-11 these functions read only that queue. Register reads that wait for the answer with `receive()` (`vscp_readLevel2RegisterBlock()` and the other register functions) timed out, so the VSCP Works node configuration could read no registers over TCP/IP ("Failed to init standard registers rv=32"). With a callback set they now ask the server on the main connection again, as before; the server keeps a queue for each connection
 - New `vscp-can4vscp-serial.h/.cpp` (src/vscp/common, in `vscp_util`): the host side of the CAN4VSCP serial protocol, moved out of the vscpl1drv-can4vscp driver. Frame building with byte stuffing and CRC, an incremental decoder for the received byte stream, parsers for CAN frames (single, multi, timestamped), command replies and capabilities (both the four and the two byte form), baud rate codes and frame type names. No I/O and no global state. Protocol and API in docs/vscp-can4vscp-serial.md, tests in tests/can4vscp-serial
 
 ## v26.12.1.3 - 2026-12-01
