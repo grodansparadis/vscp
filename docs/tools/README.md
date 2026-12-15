@@ -24,6 +24,10 @@ built-in `GITHUB_TOKEN` does not start the PDF workflow (GitHub's rule).
 Then start it by hand: Actions → **PDF manual** → *Run workflow*, with the
 release's tag. Older releases get their PDF the same way.
 
+A release whose tag has no docs (made before the docs were added) gets the
+current manual instead, named `<repo>-latest-docs.pdf`. The workflow
+replaces that file each time the docs change, like docs-latest.
+
 ## Making the PDF locally
 
 To look at the PDF before you push:

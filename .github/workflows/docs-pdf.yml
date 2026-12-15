@@ -5,6 +5,9 @@
 #     branch, replacing the file there, so it always has the same link:
 #     https://github.com/<owner>/<repo>/releases/download/docs-latest/<repo>.pdf
 #   - attached to every release when it is published, as <repo>-<tag>.pdf.
+#     A release whose tag has no docs (older releases, made before the docs
+#     were added) gets the current manual as <repo>-latest-docs.pdf instead,
+#     and that file is replaced each time docs-latest is updated.
 #
 # Every release must include the PDF manual. A release made by another
 # workflow with the built-in GITHUB_TOKEN does not start this workflow
@@ -57,6 +60,12 @@ jobs:
         if: env.TAG != ''
         run: |
           git fetch --depth 1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          if ! git cat-file -e "$TAG:$DOCS/index.html" 2>/dev/null; then
+            echo "::notice::$TAG has no docs: it gets the current manual as $REPO-latest-docs.pdf"
+            echo "ASSET=$REPO-latest-docs.pdf" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "ASSET=$REPO-$TAG.pdf" >> "$GITHUB_ENV"
           git checkout "$TAG" -- "$DOCS"
           git checkout HEAD -- "$DOCS/print.js" "$DOCS/print.css" "$DOCS/print.md" "$DOCS/tools/make-pdf.mjs"
           python3 - <<'PY'
@@ -94,8 +103,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "$RUNNER_TEMP/$REPO.pdf" "$RUNNER_TEMP/$REPO-$TAG.pdf"
-          gh release upload "$TAG" "$RUNNER_TEMP/$REPO-$TAG.pdf" --clobber
+          cp "$RUNNER_TEMP/$REPO.pdf" "$RUNNER_TEMP/$ASSET"
+          gh release upload "$TAG" "$RUNNER_TEMP/$ASSET" --clobber
 
       - name: Put it on the docs-latest release
         if: env.TAG == '' && github.ref_name == github.event.repository.default_branch
@@ -114,3 +123,17 @@ jobs:
               --title "Manual (PDF), latest" --notes "$notes"
           fi
           gh release upload docs-latest "$RUNNER_TEMP/$REPO.pdf" --clobber
+
+      # Releases without docs of their own carry the current manual
+      - name: Update the current manual on releases without docs
+        if: env.TAG == '' && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/$REPO.pdf" "$RUNNER_TEMP/$REPO-latest-docs.pdf"
+          gh release list --limit 1000 --json tagName -q '.[].tagName' | while read -r t; do
+            if gh release view "$t" --json assets -q '.assets[].name' | grep -qxF "$REPO-latest-docs.pdf"; then
+              echo "Updating $REPO-latest-docs.pdf on $t"
+              gh release upload "$t" "$RUNNER_TEMP/$REPO-latest-docs.pdf" --clobber
+            fi
+          done
