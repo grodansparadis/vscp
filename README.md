@@ -102,3 +102,10 @@ We would also like to thank the following open-source projects on which much of 
 _Great things are built on the shoulders of giants. Thank you!_
 
 Copyright (C) 2000-2026 Ake Hedman and contributors, the VSCP project — MIT license.
+
+## Manual as PDF
+
+The whole manual is available as a PDF:
+[vscp.pdf](https://github.com/grodansparadis/vscp/releases/download/docs-latest/vscp.pdf) (latest, made from the docs on master).
+Every release includes the PDF manual of its own version, made by the
+**PDF manual** workflow; see [docs/tools/README.md](docs/tools/README.md).

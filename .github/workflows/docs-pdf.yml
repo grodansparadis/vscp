@@ -1,0 +1,116 @@
+# The PDF manual, made from the docsify docs (tools/make-pdf.mjs in the docs
+# folder) and
+#   - kept as an artifact of every run ("pdf-manual"),
+#   - put on the release "docs-latest" when the docs change on the default
+#     branch, replacing the file there, so it always has the same link:
+#     https://github.com/<owner>/<repo>/releases/download/docs-latest/<repo>.pdf
+#   - attached to every release when it is published, as <repo>-<tag>.pdf.
+#
+# Every release must include the PDF manual. A release made by another
+# workflow with the built-in GITHUB_TOKEN does not start this workflow
+# (GitHub's rule): then run it by hand (Actions -> PDF manual -> Run
+# workflow) with the release's tag.
+#
+# The same workflow is used in all VSCP repositories with docsify docs; only
+# DOCS (and the paths filter below) differ.
+
+name: PDF manual
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs-pdf.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Attach the PDF to this release (tag). Empty: update docs-latest'
+        required: false
+        default: ''
+
+permissions:
+  contents: write # Create and update releases
+
+concurrency:
+  group: docs-pdf-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOCS: docs # The docsify folder ("." when the docs are the whole repository)
+  REPO: ${{ github.event.repository.name }}
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  pdf:
+    # docs-latest is this workflow's own release
+    if: github.event.release.tag_name != 'docs-latest'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # A release gets the docs as they are at its tag, printed with the
+      # newest print kit (older tags may not have it, or an older one)
+      - name: Use the docs of the release
+        if: env.TAG != ''
+        run: |
+          git fetch --depth 1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          git checkout "$TAG" -- "$DOCS"
+          git checkout HEAD -- "$DOCS/print.js" "$DOCS/print.css" "$DOCS/print.md" "$DOCS/tools/make-pdf.mjs"
+          python3 - <<'PY'
+          import os, re, subprocess
+          docs = os.environ['DOCS']
+          path = os.path.join(docs, 'index.html')
+          html = open(path, encoding='utf-8').read()
+          head = subprocess.run(['git', 'show', 'HEAD:' + os.path.normpath(path)], capture_output=True, text=True).stdout
+          if 'print.js' not in html:
+              tag = re.search(r'[ \t]*<script src="print\.js".*?</script>\n?', head, re.S)
+              html = html.replace('</body>', (tag.group(0) if tag else '<script src="print.js"></script>\n') + '</body>')
+          if 'print.css' not in html:
+              html = html.replace('</head>', '  <link rel="stylesheet" href="print.css">\n</head>')
+          open(path, 'w', encoding='utf-8').write(html)
+          PY
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Make the PDF
+        run: |
+          google-chrome --version
+          node "$DOCS/tools/make-pdf.mjs" "$RUNNER_TEMP/$REPO.pdf"
+
+      - name: Keep it with the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: pdf-manual
+          path: ${{ runner.temp }}/${{ env.REPO }}.pdf
+          if-no-files-found: error
+
+      - name: Attach it to the release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/$REPO.pdf" "$RUNNER_TEMP/$REPO-$TAG.pdf"
+          gh release upload "$TAG" "$RUNNER_TEMP/$REPO-$TAG.pdf" --clobber
+
+      - name: Put it on the docs-latest release
+        if: env.TAG == '' && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="The whole manual as a PDF, made from the docs on ${GITHUB_REF_NAME}.
+
+          Last built $(date -u '+%Y-%m-%d %H:%M') UTC from ${GITHUB_SHA::7}. This release is
+          updated each time the docs change; the link to the file stays the same.
+          Every release also has the PDF of its own version attached."
+          if gh release view docs-latest >/dev/null 2>&1; then
+            gh release edit docs-latest --notes "$notes"
+          else
+            gh release create docs-latest --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Manual (PDF), latest" --notes "$notes"
+          fi
+          gh release upload docs-latest "$RUNNER_TEMP/$REPO.pdf" --clobber

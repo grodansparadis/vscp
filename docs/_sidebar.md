@@ -21,3 +21,5 @@
 
 * Other documentation
  *  [Documentation Site](https://docs.vscp.org)
+* [Whole manual (print)](print.md)
+* [Manual as PDF](https://github.com/grodansparadis/vscp/releases/download/docs-latest/vscp.pdf)

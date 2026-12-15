@@ -1,0 +1,210 @@
+/*
+  print.css - print view (#/print, see print.js) and printing in general.
+*/
+
+/* ---------- Print view on screen ---------- */
+
+.print-hint {
+  margin: 1.5em 0;
+  padding: 0.8em 1em;
+  border-left: 4px solid var(--accent, #42b983);
+  background: rgba(66, 185, 131, 0.08);
+}
+
+.print-cover {
+  text-align: center;
+  padding: 3em 0 2em;
+}
+.print-cover img {
+  width: 220px;
+  max-width: 50%;
+}
+.print-cover-title {
+  margin: 1em 0 0.3em;
+  font-size: 2.2em;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.print-cover-sub {
+  font-size: 1.15em;
+}
+.print-cover-meta {
+  margin-top: 2.5em;
+  font-size: 0.95em;
+  line-height: 1.7;
+}
+
+.print-toc-title {
+  font-size: 1.6em;
+  font-weight: 700;
+  margin: 1em 0 0.5em;
+}
+#print-toc ol {
+  padding-left: 1.5em;
+}
+#print-toc ol > li {
+  margin: 0.45em 0 0;
+  font-weight: 600;
+}
+#print-toc ul {
+  margin: 0.15em 0 0;
+  padding-left: 1.2em;
+  font-weight: 400;
+  font-size: 0.92em;
+  columns: 2;
+  column-gap: 2em;
+}
+#print-toc ul li {
+  break-inside: avoid;
+}
+
+.print-end {
+  margin-top: 3em;
+}
+
+/* ---------- Paper ---------- */
+
+@page {
+  size: A4;
+  margin: 16mm 14mm 16mm 14mm;
+}
+
+@media print {
+  /* Light colours whatever theme is chosen on screen (the theme sets these
+     on the root element; !important here wins over that) */
+  :root {
+    --background: #ffffff !important;
+    --textColor: #1f2d3a !important;
+    --codeTextColor: #1f2d3a !important;
+    --codeBackgroundColor: #f4f6f8 !important;
+    --borderColor: #d0d7de !important;
+    --blockQuoteColor: #555555 !important;
+    --codeTypeColor: #1f2d3a !important;
+    --accent: #23855a !important;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1f2d3a !important;
+  }
+
+  /* Only the text */
+  .sidebar,
+  .sidebar-toggle,
+  .app-nav,
+  .github-corner,
+  .cover,
+  #docsify-darklight-theme,
+  .docsify-copy-code-button,
+  .print-hint,
+  .docsify-pagination-container {
+    display: none !important;
+  }
+  .content,
+  main .content,
+  body .content {
+    position: static !important;
+    left: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .markdown-section {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 10.5pt;
+    line-height: 1.45;
+  }
+
+  /* Each page of the manual starts on a new sheet */
+  .print-cover,
+  .print-toc-page {
+    break-after: page;
+  }
+  .print-chapter {
+    break-before: page;
+  }
+  .print-end {
+    break-before: avoid;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    break-after: avoid;
+    break-inside: avoid;
+  }
+  .markdown-section h1 {
+    font-size: 1.9em;
+  }
+  img,
+  svg,
+  figure,
+  pre,
+  blockquote,
+  tr {
+    break-inside: avoid;
+  }
+  .markdown-section img {
+    max-width: 100% !important;
+    max-height: 230mm;
+    height: auto;
+  }
+
+  /* Code: smaller, and long lines wrap instead of being cut */
+  .markdown-section pre,
+  .markdown-section pre > code,
+  .markdown-section pre[data-lang] {
+    white-space: pre-wrap !important;
+    word-break: break-word;
+    overflow: visible !important;
+    max-height: none !important;
+    font-size: 8pt !important;
+    line-height: 1.35 !important;
+  }
+  .markdown-section pre {
+    padding: 0.6em 0.9em !important;
+  }
+  .markdown-section pre::after {
+    display: none !important; /* The language label */
+  }
+  .markdown-section code {
+    font-size: 0.86em !important;
+  }
+
+  /* A paragraph that introduces a code block, picture or table stays with it */
+  .markdown-section p {
+    orphans: 3;
+    widows: 3;
+  }
+  .markdown-section p:has(+ pre),
+  .markdown-section p:has(+ table),
+  .markdown-section p:has(+ p > img),
+  .markdown-section p:has(+ .table-wrapper) {
+    break-after: avoid;
+  }
+
+  /* Tables: whole width, no scroll boxes */
+  .markdown-section table {
+    display: table !important;
+    width: 100% !important;
+    overflow: visible !important;
+    font-size: 9pt;
+  }
+  .table-wrapper,
+  .markdown-section .table-wrapper {
+    overflow: visible !important;
+  }
+
+  /* Links look like text; the PDF keeps them clickable */
+  .markdown-section a {
+    color: #1a6b48 !important;
+    text-decoration: none;
+  }
+  .markdown-section h1 a,
+  .markdown-section h2 a,
+  .markdown-section h3 a,
+  .markdown-section h4 a,
+  .markdown-section h5 a,
+  .markdown-section h6 a {
+    color: inherit !important;
+  }
+}
