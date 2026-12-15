@@ -4393,14 +4393,53 @@ VscpRemoteTcpIf::doCmdInterfaceList(std::deque<std::string> &strarray)
     return logTcpResult(__func__, VSCP_ERROR_ERROR);
   }
 
-  // Handle the data (if any)
+  // Keep only the interface rows: "id,type,GUID,name". Other lines, such
+  // as the "1 rows" count line servers send before the rows, and the
+  // "+OK" line, are not interfaces.
   for (unsigned int i = 0; i < getInputQueueCount(); i++) {
-    if (std::string::npos == m_inputStrArray[i].find("+OK")) {
+    if (isInterfaceRow(m_inputStrArray[i])) {
       strarray.push_back(m_inputStrArray[i]);
     }
   }
 
   return VSCP_ERROR_SUCCESS;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// isInterfaceRow
+//
+
+bool
+VscpRemoteTcpIf::isInterfaceRow(const std::string &line)
+{
+  std::deque<std::string> tokens;
+  vscp_split(tokens, line, ",");
+  if (tokens.size() < 3) {
+    return false;
+  }
+
+  // Interface id and type are numbers
+  for (int i = 0; i < 2; i++) {
+    std::string tok = tokens[i];
+    vscp_trim(tok);
+    if (tok.empty() || (std::string::npos != tok.find_first_not_of("0123456789"))) {
+      return false;
+    }
+  }
+
+  // GUID: 16 hex bytes separated by colons
+  std::string guid = tokens[2];
+  vscp_trim(guid);
+  if (47 != guid.length()) {
+    return false;
+  }
+  for (size_t i = 0; i < guid.length(); i++) {
+    if ((2 == (i % 3)) ? (':' != guid[i]) : !isxdigit(static_cast<unsigned char>(guid[i]))) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

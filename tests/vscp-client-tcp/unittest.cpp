@@ -30,6 +30,25 @@ TEST(VscpClientTcpBinary, CrcTableMatchesSlowImplementation)
 //                      VscpRemoteTcpIf selectable TLS
 // ============================================================================
 
+TEST(VscpRemoteTcpIfInterfaceList, OnlyInterfaceRowsAreInterfaces)
+{
+  // Reply to "interface list" from a node: count line, one row, +OK
+  EXPECT_FALSE(VscpRemoteTcpIf::isInterfaceRow("1 rows"));
+  EXPECT_TRUE(VscpRemoteTcpIf::isInterfaceRow(
+    "0,3,FF:FF:FF:FF:FF:FF:FF:FE:7C:DF:A1:BD:49:AC:00:00,Interface for the device itself"));
+  EXPECT_FALSE(VscpRemoteTcpIf::isInterfaceRow("+OK - Success."));
+
+  // A name with commas is still a row; no name at all too
+  EXPECT_TRUE(VscpRemoteTcpIf::isInterfaceRow(
+    "65534,1,FF:FF:FF:FF:FF:FF:FF:F5:00:00:00:00:FF:FE:00:00,Internal, started"));
+  EXPECT_TRUE(VscpRemoteTcpIf::isInterfaceRow(" 2 , 3 , 00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F"));
+
+  EXPECT_FALSE(VscpRemoteTcpIf::isInterfaceRow(""));
+  EXPECT_FALSE(VscpRemoteTcpIf::isInterfaceRow("x,3,FF:FF:FF:FF:FF:FF:FF:FE:7C:DF:A1:BD:49:AC:00:00,a"));
+  EXPECT_FALSE(VscpRemoteTcpIf::isInterfaceRow("0,3,FF:FF:FF,short GUID"));
+  EXPECT_FALSE(VscpRemoteTcpIf::isInterfaceRow("0,3,FF-FF-FF-FF-FF-FF-FF-FE-7C-DF-A1-BD-49-AC-00-00,a"));
+}
+
 TEST(VscpRemoteTcpIfTlsSelect, DefaultModeIsAuto)
 {
   VscpRemoteTcpIf tcpif;

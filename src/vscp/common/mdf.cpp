@@ -9245,29 +9245,27 @@ CMDF::parseMDF_JSON_raw(const std::string &path)
             spdlog::warn("Parse-JSON: No firmware target.");
           }
 
-          if (jfirmware.contains("targetcode") && jfirmware["targetcode"].is_number()) {
-            pfirmware->m_targetCode = jfirmware["targetcode"];
-            spdlog::trace("Parse-JSON: Firmware target: {0} ", pfirmware->m_targetCode);
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware target code.");
-          }
+          // A number, or a numeric string ("0x10", "16"). One warning when
+          // the key is missing or of another type (each key was checked as a
+          // number and as a string, so a valid value always gave a warning).
+          auto readFirmwareNumber = [&jfirmware](const char *key, const char *what, uint64_t &value) -> bool {
+            if (jfirmware.contains(key) && jfirmware[key].is_number()) {
+              value = jfirmware[key].get<uint64_t>();
+            }
+            else if (jfirmware.contains(key) && jfirmware[key].is_string()) {
+              value = vscp_readStringValue(jfirmware[key].get<std::string>());
+            }
+            else {
+              spdlog::warn("Parse-JSON: No firmware {0}", what);
+              return false;
+            }
+            spdlog::trace("Parse-JSON: Firmware {0}: {1} ", what, value);
+            return true;
+          };
+          uint64_t fwvalue = 0;
 
-          // Target code string value
-          if (jfirmware.contains("targetcode") && jfirmware["targetcode"].is_string()) {
-            pfirmware->m_targetCode = vscp_readStringValue(jfirmware["targetcode"]);
-            spdlog::trace("Parse-JSON: Firmware target: {0} ", pfirmware->m_targetCode);
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware target code.");
-          }
-
-          if (jfirmware.contains("targetcode") && jfirmware["targetcode"].is_number()) {
-            pfirmware->m_targetCode = jfirmware["targetcode"];
-            spdlog::trace("Parse-JSON: Firmware target: {0} ", pfirmware->m_targetCode);
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware target code.");
+          if (readFirmwareNumber("targetcode", "target code", fwvalue)) {
+            pfirmware->m_targetCode = static_cast<decltype(pfirmware->m_targetCode)>(fwvalue);
           }
 
           if (jfirmware.contains("format") && jfirmware["format"].is_string()) {
@@ -9291,68 +9289,17 @@ CMDF::parseMDF_JSON_raw(const std::string &path)
             pfirmware->setVersion(jfirmware["version"].get<std::string>());
           }
 
-          if (jfirmware.contains("version_major") && jfirmware["version_major"].is_number()) {
-            pfirmware->m_version_major = jfirmware["version_major"];
-            spdlog::trace("Parse-JSON: Firmware version major: {0} ", pfirmware->m_version_major);
+          if (readFirmwareNumber("version_major", "version_major", fwvalue)) {
+            pfirmware->m_version_major = static_cast<decltype(pfirmware->m_version_major)>(fwvalue);
           }
-          else {
-            spdlog::warn("Parse-JSON: No firmware version_major");
+          if (readFirmwareNumber("version_minor", "version_minor", fwvalue)) {
+            pfirmware->m_version_minor = static_cast<decltype(pfirmware->m_version_minor)>(fwvalue);
           }
-
-          if (jfirmware.contains("version_major") && jfirmware["version_major"].is_string()) {
-            pfirmware->m_version_major = vscp_readStringValue(jfirmware["version_major"]);
-            spdlog::trace("Parse-JSON: Firmware version major: {0} ", pfirmware->m_version_major);
+          if (readFirmwareNumber("version_patch", "version patch", fwvalue)) {
+            pfirmware->m_version_patch = static_cast<decltype(pfirmware->m_version_patch)>(fwvalue);
           }
-          else {
-            spdlog::warn("Parse-JSON: No firmware version_major");
-          }
-
-          if (jfirmware.contains("version_minor") && jfirmware["version_minor"].is_number()) {
-            pfirmware->m_version_minor = jfirmware["version_minor"];
-            spdlog::trace("Parse-JSON: Firmware version minor: {0} ", pfirmware->m_version_minor);
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware version_minor");
-          }
-
-          if (jfirmware.contains("version_minor") && jfirmware["version_minor"].is_string()) {
-            pfirmware->m_version_minor = vscp_readStringValue(jfirmware["version_minor"]);
-            spdlog::trace("Parse-JSON: Firmware version minor: {0} ", pfirmware->m_version_minor);
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware version_minor");
-          }
-
-          if (jfirmware.contains("version_patch") && jfirmware["version_patch"].is_number()) {
-            pfirmware->m_version_patch = jfirmware["version_patch"];
-            spdlog::trace("Parse-JSON: Firmware version patch: {0} ", pfirmware->m_version_patch);
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware version patch");
-          }
-
-          if (jfirmware.contains("version_patch") && jfirmware["version_patch"].is_string()) {
-            pfirmware->m_version_patch = vscp_readStringValue(jfirmware["version_patch"]);
-            spdlog::trace("Parse-JSON: Firmware version patch: {0} ", pfirmware->m_version_patch );
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware version patch");
-          }
-
-          if (jfirmware.contains("size") && jfirmware["size"].is_number()) {
-            pfirmware->m_size = jfirmware["size"];
-            spdlog::trace("Parse-JSON: Firmware version size: {0} ", pfirmware->m_size);
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware version size");
-          }
-
-          if (jfirmware.contains("size") && jfirmware["size"].is_string()) {
-            pfirmware->m_size = vscp_readStringValue(jfirmware["size"]);
-            spdlog::trace("Parse-JSON: Firmware version size: {0} ", pfirmware->m_size);
-          }
-          else {
-            spdlog::warn("Parse-JSON: No firmware version size");
+          if (readFirmwareNumber("size", "size", fwvalue)) {
+            pfirmware->m_size = static_cast<decltype(pfirmware->m_size)>(fwvalue);
           }
 
           if (jfirmware.contains("md5sum") && jfirmware["md5sum"].is_string()) {

@@ -675,6 +675,14 @@ public:
   int doCmdInterfaceList(std::deque<std::string> &array);
 
   /*!
+    Tell if a line of the "interface list" reply is an interface row
+    ("id,type,GUID,name"), not the row count line or "+OK".
+    @param line Reply line.
+    @return true for an interface row.
+  */
+  static bool isInterfaceRow(const std::string &line);
+
+  /*!
       Get server capabilities WCYD
       WCYD (What Can You Do)
       @param pwcyd Pointer to uint64_t that receive capability code
