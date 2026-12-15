@@ -112,7 +112,14 @@
       return h + ' <span class="print-id" data-id="' + id.replace(/"/g, '') + '"></span>';
     });
     // Text before the page's first heading is web-only (version line, links)
-    var h1 = md.search(/^# /m);
+    // (A "# comment" line in a code block is no heading)
+    var h1 = -1, fence = /^(```|~~~)/, inCode = false, pos = 0;
+    md.split('\n').some(function (line) {
+      if (fence.test(line)) inCode = !inCode;
+      else if (!inCode && /^# /.test(line)) { h1 = pos; return true; }
+      pos += line.length + 1;
+      return false;
+    });
     if (h1 > 0) md = md.slice(h1);
 
     // Links outside code blocks. Code spans and blocks are left as they are.
