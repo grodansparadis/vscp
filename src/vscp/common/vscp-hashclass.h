@@ -2,7 +2,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2026-11-30 11:19:06.295880
+                        Generated: 2026-12-16 14:24:55.759138
 */
  
 	m_hashClass[ 0 ] = _("CLASS1_PROTOCOL");
