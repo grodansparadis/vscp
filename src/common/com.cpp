@@ -57,13 +57,17 @@ bool Comm::open(const char *szDevice)
     // Not allowed to open if already open
     if (m_fd >= 0) return false;
 
+    // O_NOCTTY: the port must not become the controlling terminal of the
+    // program that opens it. A daemon (a session leader without a terminal)
+    // otherwise gets SIGHUP when the adapter is unplugged, which stops the
+    // VSCP daemon.
     if (NULL != szDevice) {
-        if (-1 == (m_fd = ::open(szDevice, O_RDWR | O_NONBLOCK))) {
+        if (-1 == (m_fd = ::open(szDevice, O_RDWR | O_NOCTTY | O_NONBLOCK))) {
             return false;
         }
     }
     else {
-        if (-1 == (m_fd = ::open(m_szDevice, O_RDWR | O_NONBLOCK))) {
+        if (-1 == (m_fd = ::open(m_szDevice, O_RDWR | O_NOCTTY | O_NONBLOCK))) {
             return false;
         }
     }
