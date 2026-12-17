@@ -670,7 +670,13 @@ vscpClientMqtt::vscpClientMqtt(void)
   m_username            = "";          // No username set
   m_password            = "";          // No password set
   m_keepAlive           = 30;          // 30 seconds for keepalive
-  // m_bCleanSession = false;       // Do not start with a clean session
+  m_bCleanSession       = false;       // Do not start with a clean session
+
+  // Last will: none unless configured. Unset, a missing "bcleansession"
+  // gave the CONNECT packet random flag bits, and brokers refused the
+  // connection ("Invalid Will QoS")
+  m_will_qos     = 0;
+  m_will_bretain = false;
 
   m_bUseTopicForEventDefaults = false; // Do not use topic for event defaults
 
