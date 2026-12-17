@@ -2,7 +2,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2026-12-17 20:42:20.239793
+                        Generated: 2026-12-17 20:44:17.365333
 */
  
 	m_hashClass[ 0 ] = _("CLASS1_PROTOCOL");
@@ -42,9 +42,9 @@
 	m_hashClass[ 95 ] = _("CLASS1_WEATHER_FORECAST");
 	m_hashClass[ 100 ] = _("CLASS1_PHONE");
 	m_hashClass[ 102 ] = _("CLASS1_DISPLAY");
+	m_hashClass[ 108 ] = _("CLASS1_ENERGY_STATUS");
 	m_hashClass[ 110 ] = _("CLASS1_IR");
 	m_hashClass[ 120 ] = _("CLASS1_CONFIGURATION");
-	m_hashClass[ 130 ] = _("CLASS1_ENERGY_STATUS");
 	m_hashClass[ 206 ] = _("CLASS1_GNSS");
 	m_hashClass[ 212 ] = _("CLASS1_WIRELESS");
 	m_hashClass[ 506 ] = _("CLASS1_DIAGNOSTIC");
@@ -89,8 +89,8 @@
 	m_hashClass[ 607 ] = _("CLASS2_LEVEL1_WEATHERFORECAST");
 	m_hashClass[ 612 ] = _("CLASS2_LEVEL1_PHONE");
 	m_hashClass[ 614 ] = _("CLASS2_LEVEL1_DISPLAY");
+	m_hashClass[ 620 ] = _("CLASS2_LEVEL1_ENERGY_STATUS");
 	m_hashClass[ 622 ] = _("CLASS2_LEVEL1_IR");
-	m_hashClass[ 642 ] = _("CLASS2_LEVEL1_ENERGY_STATUS");
 	m_hashClass[ 718 ] = _("CLASS2_LEVEL1_GNSS");
 	m_hashClass[ 724 ] = _("CLASS2_LEVEL1_WIRELESS");
 	m_hashClass[ 1018 ] = _("CLASS2_LEVEL1_DIAGNOSTIC");

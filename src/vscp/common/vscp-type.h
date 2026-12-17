@@ -48,7 +48,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2026-12-17 20:42:20.165633
+                        Generated: 2026-12-17 20:44:17.225596
 */
  
 #ifndef VSCP_TYPE_H
@@ -626,6 +626,11 @@
 #define VSCP_TYPE_DISPLAY_SET_LED                   48  /* Set LED */
 #define VSCP_TYPE_DISPLAY_SET_COLOR                 49  /* Set RGB Color */
     
+/*  CLASS1.ENERGY_STATUS = 108  -  Energy status */
+#define VSCP_TYPE_ENERGY_STATUS_GENERAL             0   /* General event */
+#define VSCP_TYPE_ENERGY_STATUS_PRICE               1   /* Energy price */
+#define VSCP_TYPE_ENERGY_STATUS_PRICES_PUBLISHED    2   /* Energy prices published */
+    
 /*  CLASS1.IR = 110  -  IR Remote I/f */
 #define VSCP_TYPE_REMOTE_GENERAL                    0   /* General event */
 #define VSCP_TYPE_REMOTE_RC5                        1   /* RC5 Send/Receive */
@@ -656,11 +661,6 @@
 #define VSCP_TYPE_CONFIGURATION_SET_PARAMETER_DEFAULT 31 /* Set parameter to default */
 #define VSCP_TYPE_CONFIGURATION_SET_PARAMETER_ACK   32  /* Set parameter acknowledge */
 #define VSCP_TYPE_CONFIGURATION_SET_PARAMETER_NACK  33  /* Set paramter negative acknowledge */
-    
-/*  CLASS1.ENERGY_STATUS = 130  -  Energy status */
-#define VSCP_TYPE_ENERGY_STATUS_GENERAL             0   /* General event */
-#define VSCP_TYPE_ENERGY_STATUS_PRICE               1   /* Energy price */
-#define VSCP_TYPE_ENERGY_STATUS_PRICES_PUBLISHED    2   /* Energy prices published */
     
 /*  CLASS1.GNSS = 206  -  Position (GNSS) */
 #define VSCP_TYPE_GNSS_GENERAL                      0   /* General event */
@@ -919,11 +919,11 @@
 /*  CLASS2.LEVEL1.DISPLAY = 614  -  Class2 Level I Display */
 /* 	Event types is the same as  CLASS1.DISPLAY = 102  -  Display */
     
+/*  CLASS2.LEVEL1.ENERGY_STATUS = 620  -  Class2 Level I Energy status */
+/* 	Event types is the same as  CLASS1.ENERGY_STATUS = 108  -  Energy status */
+    
 /*  CLASS2.LEVEL1.IR = 622  -  Class2 Level I IR */
 /* 	Event types is the same as  CLASS1.IR = 110  -  IR Remote I/f */
-    
-/*  CLASS2.LEVEL1.ENERGY_STATUS = 642  -  Class2 Level I Energy status */
-/* 	Event types is the same as  CLASS1.ENERGY_STATUS = 130  -  Energy status */
     
 /*  CLASS2.LEVEL1.GNSS = 718  -  Class2 Level I GNSS */
 /* 	Event types is the same as  CLASS1.GNSS = 206  -  Position (GNSS) */

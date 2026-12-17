@@ -2,7 +2,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2026-12-17 20:42:20.287807
+                        Generated: 2026-12-17 20:44:17.442893
 */
  
 
@@ -906,6 +906,11 @@
 	m_hashType[ MAKE_CLASSTYPE_LONG(102,48) ] = _("VSCP_TYPE_DISPLAY_SET_LED");
 	m_hashType[ MAKE_CLASSTYPE_LONG(102,49) ] = _("VSCP_TYPE_DISPLAY_SET_COLOR");
 
+	//  CLASS1.ENERGY_STATUS = 108  -  Energy status
+	m_hashType[ MAKE_CLASSTYPE_LONG(108,0) ] = _("VSCP_TYPE_ENERGY_STATUS_GENERAL");
+	m_hashType[ MAKE_CLASSTYPE_LONG(108,1) ] = _("VSCP_TYPE_ENERGY_STATUS_PRICE");
+	m_hashType[ MAKE_CLASSTYPE_LONG(108,2) ] = _("VSCP_TYPE_ENERGY_STATUS_PRICES_PUBLISHED");
+
 	//  CLASS1.IR = 110  -  IR Remote I/f
 	m_hashType[ MAKE_CLASSTYPE_LONG(110,0) ] = _("VSCP_TYPE_REMOTE_GENERAL");
 	m_hashType[ MAKE_CLASSTYPE_LONG(110,1) ] = _("VSCP_TYPE_REMOTE_RC5");
@@ -935,11 +940,6 @@
 	m_hashType[ MAKE_CLASSTYPE_LONG(120,31) ] = _("VSCP_TYPE_CONFIGURATION_SET_PARAMETER_DEFAULT");
 	m_hashType[ MAKE_CLASSTYPE_LONG(120,32) ] = _("VSCP_TYPE_CONFIGURATION_SET_PARAMETER_ACK");
 	m_hashType[ MAKE_CLASSTYPE_LONG(120,33) ] = _("VSCP_TYPE_CONFIGURATION_SET_PARAMETER_NACK");
-
-	//  CLASS1.ENERGY_STATUS = 130  -  Energy status
-	m_hashType[ MAKE_CLASSTYPE_LONG(130,0) ] = _("VSCP_TYPE_ENERGY_STATUS_GENERAL");
-	m_hashType[ MAKE_CLASSTYPE_LONG(130,1) ] = _("VSCP_TYPE_ENERGY_STATUS_PRICE");
-	m_hashType[ MAKE_CLASSTYPE_LONG(130,2) ] = _("VSCP_TYPE_ENERGY_STATUS_PRICES_PUBLISHED");
 
 	//  CLASS1.GNSS = 206  -  Position (GNSS)
 	m_hashType[ MAKE_CLASSTYPE_LONG(206,0) ] = _("VSCP_TYPE_GNSS_GENERAL");
@@ -2003,6 +2003,12 @@
 	m_hashType[ MAKE_CLASSTYPE_LONG(614,48) ] = _("VSCP_TYPE_DISPLAY_SET_LED");
 	m_hashType[ MAKE_CLASSTYPE_LONG(614,49) ] = _("VSCP_TYPE_DISPLAY_SET_COLOR");
 
+	//  CLASS2.LEVEL1.ENERGY_STATUS = 620  -  Class2 Level I Energy status
+	// 	Event types is the same as  CLASS1.ENERGY_STATUS = 108  -  Energy status
+	m_hashType[ MAKE_CLASSTYPE_LONG(620,0) ] = _("VSCP_TYPE_ENERGY_STATUS_GENERAL");
+	m_hashType[ MAKE_CLASSTYPE_LONG(620,1) ] = _("VSCP_TYPE_ENERGY_STATUS_PRICE");
+	m_hashType[ MAKE_CLASSTYPE_LONG(620,2) ] = _("VSCP_TYPE_ENERGY_STATUS_PRICES_PUBLISHED");
+
 	//  CLASS2.LEVEL1.IR = 622  -  Class2 Level I IR
 	// 	Event types is the same as  CLASS1.IR = 110  -  IR Remote I/f
 	m_hashType[ MAKE_CLASSTYPE_LONG(622,0) ] = _("VSCP_TYPE_REMOTE_GENERAL");
@@ -2011,12 +2017,6 @@
 	m_hashType[ MAKE_CLASSTYPE_LONG(622,32) ] = _("VSCP_TYPE_REMOTE_LIRC");
 	m_hashType[ MAKE_CLASSTYPE_LONG(622,48) ] = _("VSCP_TYPE_REMOTE_VSCP");
 	m_hashType[ MAKE_CLASSTYPE_LONG(622,49) ] = _("VSCP_TYPE_REMOTE_MAPITO");
-
-	//  CLASS2.LEVEL1.ENERGY_STATUS = 642  -  Class2 Level I Energy status
-	// 	Event types is the same as  CLASS1.ENERGY_STATUS = 130  -  Energy status
-	m_hashType[ MAKE_CLASSTYPE_LONG(642,0) ] = _("VSCP_TYPE_ENERGY_STATUS_GENERAL");
-	m_hashType[ MAKE_CLASSTYPE_LONG(642,1) ] = _("VSCP_TYPE_ENERGY_STATUS_PRICE");
-	m_hashType[ MAKE_CLASSTYPE_LONG(642,2) ] = _("VSCP_TYPE_ENERGY_STATUS_PRICES_PUBLISHED");
 
 	//  CLASS2.LEVEL1.GNSS = 718  -  Class2 Level I GNSS
 	// 	Event types is the same as  CLASS1.GNSS = 206  -  Position (GNSS)

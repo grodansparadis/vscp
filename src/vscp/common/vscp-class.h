@@ -47,7 +47,7 @@
             !!!!!!!!!!!!!!!!!!!!  W A R N I N G  !!!!!!!!!!!!!!!!!!!!
                            This file is auto-generated
                 see https://github.com/grodansparadis/vscp-classes
-                        Generated: 2026-12-17 20:42:20.118160
+                        Generated: 2026-12-17 20:44:17.076488
 */
  
 #ifndef VSCP_CLASS_H
@@ -90,9 +90,9 @@
 #define VSCP_CLASS1_WEATHER_FORECAST         95        /* Weather forecast */
 #define VSCP_CLASS1_PHONE                    100       /* Phone */
 #define VSCP_CLASS1_DISPLAY                  102       /* Display */
+#define VSCP_CLASS1_ENERGY_STATUS            108       /* Energy status */
 #define VSCP_CLASS1_IR                       110       /* IR Remote I/f */
 #define VSCP_CLASS1_CONFIGURATION            120       /* Configuration */
-#define VSCP_CLASS1_ENERGY_STATUS            130       /* Energy status */
 #define VSCP_CLASS1_GNSS                     206       /* Position (GNSS) */
 #define VSCP_CLASS1_WIRELESS                 212       /* Wireless */
 #define VSCP_CLASS1_DIAGNOSTIC               506       /* Diagnostic */
@@ -137,8 +137,8 @@
 #define VSCP_CLASS2_LEVEL1_WEATHERFORECAST   607       /* Class2 Level I Weather Forecast */
 #define VSCP_CLASS2_LEVEL1_PHONE             612       /* Class2 Level I Phone */
 #define VSCP_CLASS2_LEVEL1_DISPLAY           614       /* Class2 Level I Display */
+#define VSCP_CLASS2_LEVEL1_ENERGY_STATUS     620       /* Class2 Level I Energy status */
 #define VSCP_CLASS2_LEVEL1_IR                622       /* Class2 Level I IR */
-#define VSCP_CLASS2_LEVEL1_ENERGY_STATUS     642       /* Class2 Level I Energy status */
 #define VSCP_CLASS2_LEVEL1_GNSS              718       /* Class2 Level I GNSS */
 #define VSCP_CLASS2_LEVEL1_WIRELESS          724       /* Class2 Level I Wireless */
 #define VSCP_CLASS2_LEVEL1_DIAGNOSTIC        1018      /* Class2 Level I Diagnostic */
