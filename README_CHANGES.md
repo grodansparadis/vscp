@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- README: install with apt from the VSCP apt repository, https://apt.vscp.org
 - TCP/IP interface list (`VscpRemoteTcpIf::doCmdInterfaceList()`, `vscpClientTcp::getinterfaces()`): every reply line but "+OK" was taken as an interface, so the "1 rows" count line servers send first became an interface too (VSCP Works showed it as a broken entry). Only interface rows ("id,type,GUID,name") are kept now (`VscpRemoteTcpIf::isInterfaceRow()`, tested)
 - MDF parser, firmware entries: `targetcode`, `version_major`, `version_minor`, `version_patch` and `size` were each checked as a number and as a string, so a valid value always gave a warning ("No firmware target code" and so on). Each is read once, as a number or a numeric string, and warns only when missing
 - MDF download (`CMDF::downLoadMDF()`): a location without a scheme was refused ("Unsupported URL scheme"), but nodes store it that way (standard registers 0xE0-0xFF, at most 32 characters, "http://" not included), so VSCP Works could not load the MDF of a node. A location without a scheme is fetched over http again; schemes other than http and https are still refused. Tests added

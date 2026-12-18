@@ -16,6 +16,7 @@
 
   * Documentation for different parts of VSCP is available here: [https://docs.vscp.org](https://docs.vscp.org)
   * The project wiki is available on [GitHub](https://github.com/grodansparadis/vscp/wiki)
+  * All released VSCP Debian packages can be installed with `apt` from [https://apt.vscp.org](https://apt.vscp.org) (see [Install with apt](#install-with-apt))
   * A list of all available VSCP packages is available on the [project homepage](https://vscp.org)
   * The MQTT daemon has been separated from this package and is now available here: [https://github.com/grodansparadis/vscp-mqtt-daemon](https://github.com/grodansparadis/vscp-mqtt-daemon)
   * The TCP/IP daemon has been separated from this package and is now available here: [https://github.com/grodansparadis/vscp-tcpip-daemon](https://github.com/grodansparadis/vscp-tcpip-daemon)
@@ -42,6 +43,26 @@ git clone https://github.com/grodansparadis/vscp.git
 Also there is a <a href="https://github.com/grodansparadis/vscp_firmware"firmware repository</a> with many examples for different platforms and a
 <a href="https://github.com/grodansparadis/vscp_html5">HTML5 websocket UI repository</a>.
 </p>
+
+## Install with apt
+
+All released VSCP software for Debian, Raspberry Pi OS and Ubuntu (the
+daemons, drivers, helper library, `vscp-cli`, VSCP Works and more) is
+available from the signed apt repository [https://apt.vscp.org](https://apt.vscp.org),
+for bullseye, bookworm, trixie, jammy and noble on amd64, arm64, armhf and i386.
+
+```bash
+curl -fsSL https://apt.vscp.org/vscp-archive-keyring.gpg \
+  | sudo tee /usr/share/keyrings/vscp-archive-keyring.gpg >/dev/null
+. /etc/os-release
+echo "deb [signed-by=/usr/share/keyrings/vscp-archive-keyring.gpg] https://apt.vscp.org/ $VERSION_CODENAME main" \
+  | sudo tee /etc/apt/sources.list.d/vscp.list
+sudo apt update
+sudo apt install vscp-tcpip-daemon
+```
+
+See the [VSCP apt repository](https://github.com/grodansparadis/vscp/wiki/VSCP-apt-repository)
+wiki page and the [manual](https://grodansparadis.github.io/vscp-apt-repo/).
 
 ## Library build and docs
 
