@@ -31,39 +31,32 @@ Thats it! You can start to work with VSCP.
 
 Now read the section about configuring your system.
 
-### Private Debian package repository - Experimental
+### Install with apt
 
-**Note:** Use only for testing !!!!
+Released packages (`mqttvscpd`, `vscp-tcpip-daemon`) are served by the signed VSCP apt repository
+[apt.vscp.org](https://apt.vscp.org), for Debian and Raspberry Pi OS (bookworm and trixie) and Ubuntu (jammy and noble).
+Add the repository once:
 
-The VSCP project also have a private package repository which currently is experimental. The repository holds files for amd64/i385/armhf that should work on all debian derived systems such as Ubuntu and Raspbian as well as on Debian itself. The repository holds all drivers, the VSCP daemon and many other packages.
-
-To use it you must add a signing key to your apt install system. You do this with
-
-```
-curl -s http://apt.vscp.org/apt.vscp.org.gpg.key | sudo apt-key add -
-```
-
-then add (replace 'buster' with code name for your system (get code name with 'lsb_release -c'))
-
-```
-deb http://apt.vscp.org/debian buster main
-```
-
-to the file
-
-```
-/etc/apt/sources.list
-```
-
-After the setup you can install with
-
-```
+```bash
+curl -fsSL https://apt.vscp.org/vscp-archive-keyring.gpg \
+  | sudo tee /usr/share/keyrings/vscp-archive-keyring.gpg >/dev/null
+. /etc/os-release
+echo "deb [signed-by=/usr/share/keyrings/vscp-archive-keyring.gpg] https://apt.vscp.org/ $VERSION_CODENAME main" \
+  | sudo tee /etc/apt/sources.list.d/vscp.list
 sudo apt update
-sudo apt install vscpd
 ```
 
-and upgrades will be handled for you.
+then install with
 
+```bash
+sudo apt install mqttvscpd vscp-tcpip-daemon
+```
+
+and `sudo apt upgrade` brings new releases. Not every release is built for
+every distribution and architecture: if apt does not find the package or the
+newest version, take it from the
+[releases page](https://github.com/grodansparadis/vscp/releases). See the
+[VSCP apt repository](https://github.com/grodansparadis/vscp/wiki/VSCP-apt-repository) wiki page for more.
 
 ## Building binaries from source
 

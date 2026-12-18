@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Docs: install with apt from the VSCP apt repository, https://apt.vscp.org
 - README: install with apt from the VSCP apt repository, https://apt.vscp.org
 - TCP/IP interface list (`VscpRemoteTcpIf::doCmdInterfaceList()`, `vscpClientTcp::getinterfaces()`): every reply line but "+OK" was taken as an interface, so the "1 rows" count line servers send first became an interface too (VSCP Works showed it as a broken entry). Only interface rows ("id,type,GUID,name") are kept now (`VscpRemoteTcpIf::isInterfaceRow()`, tested)
 - MDF parser, firmware entries: `targetcode`, `version_major`, `version_minor`, `version_patch` and `size` were each checked as a number and as a string, so a valid value always gave a warning ("No firmware target code" and so on). Each is read once, as a number or a numeric string, and warns only when missing
