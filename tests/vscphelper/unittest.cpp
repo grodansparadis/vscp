@@ -4814,6 +4814,93 @@ TEST(VscpHelper, getMeasurementZoneAndSubZone)
 }
 
 // Entry point for Google Test
+// Normalized integer coding: data coding byte, exponent byte and a signed
+// integer MSB first (one to six bytes)
+TEST(VscpHelper, convertFloatToNormalizedEventDataBytes)
+{
+    uint8_t data[8];
+    uint16_t size = 0;
+
+    // 21.5 °C (unit 1), sensor index 2: 215 (0x00D7, two bytes as it is
+    // signed) with the point one step left
+    ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, 21.5, 1, 2));
+    ASSERT_EQ(4, size);
+    EXPECT_EQ(0x8A, data[0]);
+    EXPECT_EQ(0x81, data[1]);
+    EXPECT_EQ(0x00, data[2]);
+    EXPECT_EQ(0xD7, data[3]);
+
+    // 2.5: 25 fits in one byte
+    ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, 2.5, 0, 0));
+    ASSERT_EQ(3, size);
+    EXPECT_EQ(0x81, data[1]);
+    EXPECT_EQ(25, data[2]);
+
+    // 1.5e20: 15 with the point 19 steps right (bit 7 clear)
+    ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, 1.5e20, 0, 0));
+    ASSERT_EQ(3, size);
+    EXPECT_EQ(19, data[1]);
+    EXPECT_EQ(15, data[2]);
+
+    // -12.25: -1225 = 0xFB37
+    ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, -12.25, 0, 0));
+    ASSERT_EQ(4, size);
+    EXPECT_EQ(0x80, data[0]);
+    EXPECT_EQ(0x82, data[1]);
+    EXPECT_EQ(0xFB, data[2]);
+    EXPECT_EQ(0x37, data[3]);
+
+    // -1: one byte, 0xFF
+    ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, -1, 0, 0));
+    ASSERT_EQ(3, size);
+    EXPECT_EQ(0xFF, data[2]);
+
+    // 128 needs two bytes (0x0080), -128 one (0x80)
+    ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, 128, 0, 0));
+    ASSERT_EQ(4, size);
+    EXPECT_EQ(0x00, data[2]);
+    EXPECT_EQ(0x80, data[3]);
+    ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, -128, 0, 0));
+    ASSERT_EQ(3, size);
+    EXPECT_EQ(0x80, data[2]);
+
+    // 0
+    ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, 0, 0, 0));
+    ASSERT_EQ(3, size);
+    EXPECT_EQ(0x00, data[2]);
+}
+
+TEST(VscpHelper, convertFloatToNormalizedEventDataRoundTrip)
+{
+    // Up to seven significant digits are kept
+    const double values[] = { 0,          1,         -1,         21.5,         -12.25,      -0.5,
+                              127,        -129,      32767,      -32768,       -40000,      101325,
+                              -101325.5,  1234567,   -1234567,   0.001,        -0.001,      2e-5,
+                              -4.2e-5,    -3.75e-12, 1.5e20,     -2.25e25,     273.15,      -273.15,
+                              0.1234567,  -98765.43 };
+    for (double v : values) {
+        uint8_t data[8];
+        uint16_t size = 0;
+        ASSERT_TRUE(vscp_convertFloatToNormalizedEventData(data, &size, v, 1, 3)) << v;
+        ASSERT_GE(size, 3) << v;
+        ASSERT_LE(size, 8) << v;
+        EXPECT_EQ(VSCP_DATACODING_NORMALIZED | (1 << 3) | 3, data[0]) << v;
+        double back = vscp_getDataCodingNormalizedInteger(data, static_cast<uint8_t>(size));
+        EXPECT_NEAR(v, back, fabs(v) * 1e-9) << v;
+    }
+}
+
+TEST(VscpHelper, convertFloatToNormalizedEventDataRejects)
+{
+    uint8_t data[8];
+    uint16_t size = 0;
+    EXPECT_FALSE(vscp_convertFloatToNormalizedEventData(data, &size, NAN, 0, 0));
+    EXPECT_FALSE(vscp_convertFloatToNormalizedEventData(data, &size, INFINITY, 0, 0));
+    EXPECT_FALSE(vscp_convertFloatToNormalizedEventData(data, &size, -INFINITY, 0, 0));
+    EXPECT_FALSE(vscp_convertFloatToNormalizedEventData(nullptr, &size, 1, 0, 0));
+    EXPECT_FALSE(vscp_convertFloatToNormalizedEventData(data, nullptr, 1, 0, 0));
+}
+
 int main(int argc, char **argv)
 {
     ::testing::InitGoogleTest(&argc, argv);

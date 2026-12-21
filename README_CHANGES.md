@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- `vscp_convertFloatToNormalizedEventData()` (normalized integer coding of CLASS1.MEASUREMENT and others) coded negative values wrong: it cast the scaled value to `uint64_t`, which is undefined for a negative number (the call failed on x86 and gave 0 on ARM). It also took the number of decimals from `%g`, so values printed with an exponent were wrong (2e-05 gave 0, 1.5e-05 the wrong number of decimals), and positive values needing all bits of the integer were read back as negative (215 was sent as one byte, 0xD7 = -41). Values are now coded as a signed integer of one to six bytes, MSB first, with up to seven significant digits, and an exponent that moves the decimal point up to 31 steps left or right; NaN and infinity are refused. Tests in tests/vscphelper
 - Docs: install with apt from the VSCP apt repository, https://apt.vscp.org
 - README: install with apt from the VSCP apt repository, https://apt.vscp.org
 - TCP/IP interface list (`VscpRemoteTcpIf::doCmdInterfaceList()`, `vscpClientTcp::getinterfaces()`): every reply line but "+OK" was taken as an interface, so the "1 rows" count line servers send first became an interface too (VSCP Works showed it as a broken entry). Only interface rows ("id,type,GUID,name") are kept now (`VscpRemoteTcpIf::isInterfaceRow()`, tested)

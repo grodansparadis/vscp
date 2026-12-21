@@ -1361,10 +1361,14 @@ bool
 vscp_getMeasurementFloat64AsString(std::string &str, const vscpEvent *pev);
 
 /*!
-  @fn vscp_getMeasurementFloat64AsDouble
+  @fn vscp_convertFloatToNormalizedEventData
   Convert a floating point measurement value into VSCP data with the
-  first byte being the normalizer byte
-  CLASS1.MEASUREMENT, CLASS2_LEVEL1.MEASUREMENT
+  normalized integer coding: the data coding byte, the exponent byte and
+  a signed integer (two's complement, MSB first, one to six bytes), as in
+  CLASS1.MEASUREMENT, CLASS2_LEVEL1.MEASUREMENT. Up to seven significant
+  digits are kept. Negative values, and values too small or too large for
+  the integer (the exponent moves the decimal point up to 31 steps left
+  or right), are handled.
   @param value Floating point value to convert.
   @param pdata Pointer to beginning of VSCP returned event data.
   @param psize Pointer to size for returned data.

@@ -3420,86 +3420,57 @@ vscp_convertFloatToNormalizedEventData(uint8_t *pdata, uint16_t *psize, double v
   // No data assigned yet
   *psize = 0;
 
+  if (!std::isfinite(value)) {
+    return helperLogBoolResult(__func__, false);
+  }
+
   unit &= 3;  // Mask of invalid bits
   unit <<= 3; // Shift to correct position
 
   sensoridx &= VSCP_MASK_DATACODING_INDEX; // Mask of invalid bits
 
-  char buf[128];
-  bool bNegative = (value > 0) ? false : true;
-  UNUSED(bNegative);
-  int ndigits = 0;
-  uint64_t val64;
-  double intpart;
-#ifdef WIN32
-  _snprintf(buf, sizeof(buf), "%g", value);
-#else
-  snprintf(buf, sizeof(buf), "%g", value);
-#endif
-  char *pos = strchr(buf, '.');
-  if (nullptr != pos) {
-    ndigits = (int) strlen(pos) - 1;
+  // The value is coded as a signed integer (two's complement, MSB first, one
+  // to six bytes) and an exponent: the decimal point is moved exp steps to
+  // the left (exp > 0, bit 7 of the exponent byte set) or to the right
+  // (exp < 0), at most 31 steps (bits 0-4). Up to seven significant digits
+  // are kept, fewer if the integer does not fit.
+  int exp = (0 == value) ? 0 : 6 - static_cast<int>(floor(log10(fabs(value))));
+  if (exp > 31) {
+    exp = 31;
   }
-  else {
-    pos = strchr(buf, ',');
-    if (nullptr != pos) {
-      ndigits = (int) strlen(pos) - 1;
+  for (; exp >= -31; exp--) {
+    double scaled = round(value * pow(10.0, exp));
+    if (fabs(scaled) > 1e15) {
+      continue;
     }
-    else {
-      ndigits = 0;
+    int64_t n = static_cast<int64_t>(scaled);
+    int e     = exp;
+    // Trailing zeros are moved into the exponent
+    while ((0 != n) && (e > -31) && (0 == n % 10)) {
+      n /= 10;
+      e--;
     }
+    if (0 == n) {
+      e = 0;
+    }
+    // The fewest bytes that hold n as a signed integer
+    int bytes = 1;
+    while ((bytes < 6) && ((n < -(INT64_C(1) << (8 * bytes - 1))) || (n > (INT64_C(1) << (8 * bytes - 1)) - 1))) {
+      bytes++;
+    }
+    if ((n < -(INT64_C(1) << 47)) || (n > (INT64_C(1) << 47) - 1)) {
+      continue;
+    }
+    pdata[0] = VSCP_DATACODING_NORMALIZED + unit + sensoridx; // Normalised integer + unit + sensor index
+    pdata[1] = (e >= 0) ? static_cast<uint8_t>(0x80 | e) : static_cast<uint8_t>(-e);
+    for (int i = 0; i < bytes; i++) {
+      pdata[2 + i] = static_cast<uint8_t>(static_cast<uint64_t>(n) >> (8 * (bytes - 1 - i)));
+    }
+    *psize = static_cast<uint16_t>(2 + bytes);
+    return true;
   }
 
-  (void) modf(value, &intpart);
-  val64 = (uint64_t) (value * pow(10.0, ndigits));
-
-  if (val64 < ((double) 0x80)) {
-    *psize   = 3;
-    pdata[2] = val64 & 0xff;
-  }
-  else if (val64 < ((double) 0x8000)) {
-    *psize   = 4;
-    pdata[2] = (val64 >> 8) & 0xff;
-    pdata[3] = val64 & 0xff;
-  }
-  else if (val64 < ((double) 0x800000)) {
-    *psize   = 5;
-    pdata[2] = (val64 >> 16) & 0xff;
-    pdata[3] = (val64 >> 8) & 0xff;
-    pdata[4] = val64 & 0xff;
-  }
-  else if (val64 < ((double) 0x80000000)) {
-    *psize   = 6;
-    pdata[2] = (val64 >> 24) & 0xff;
-    pdata[3] = (val64 >> 16) & 0xff;
-    pdata[4] = (val64 >> 8) & 0xff;
-    pdata[5] = val64 & 0xff;
-  }
-  else if (val64 < ((double) 0x8000000000)) {
-    *psize   = 7;
-    pdata[2] = (val64 >> 32) & 0xff;
-    pdata[3] = (val64 >> 24) & 0xff;
-    pdata[4] = (val64 >> 16) & 0xff;
-    pdata[5] = (val64 >> 8) & 0xff;
-    pdata[6] = val64 & 0xff;
-  }
-  else if (val64 < ((double) 0x800000000000)) {
-    *psize   = 8;
-    pdata[2] = (val64 >> 40) & 0xff;
-    pdata[3] = (val64 >> 32) & 0xff;
-    pdata[4] = (val64 >> 24) & 0xff;
-    pdata[5] = (val64 >> 16) & 0xff;
-    pdata[6] = (val64 >> 8) & 0xff;
-    pdata[7] = val64 & 0xff;
-  }
-  else {
-    return helperLogBoolResult(__func__, false);
-  }
-
-  pdata[0] = VSCP_DATACODING_NORMALIZED + unit + sensoridx; // Normalised integer + unit + sensor index
-  pdata[1] = 0x80 + ndigits;                                // Decimal point shifted ndigits steps to the left
-
-  return true;
+  return helperLogBoolResult(__func__, false);
 }
 
 //////////////////////////////////////////////////////////////////////////////
