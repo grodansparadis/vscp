@@ -162,6 +162,21 @@ public:
   // Default timeout for response
   static const uint8_t BOOT_COMMAND_RESPONSE_TIMEOUT = 5;
 
+  // Default wait for an answer (ms)
+  static const uint32_t RESPONSE_TIMEOUT = 5000;
+
+  // Wait for ACK BOOT LOADER (ms), and how many times ENTER is sent
+  static const uint32_t ENTER_BOOT_LOADER_TIMEOUT = 5000;
+  static const int ENTER_BOOT_LOADER_ATTEMPTS     = 2;
+
+  // Wait for PROGRAM BLOCK ACK (ms): a flash erase can take a while
+  static const uint32_t PROGRAM_BLOCK_TIMEOUT = 10000;
+
+  // Wait for ACTIVATE NEW IMAGE ACK (ms), and how many times ACTIVATE is
+  // sent. A bridge answers after it has programmed its target.
+  static const uint32_t ACTIVATE_TIMEOUT = 60000;
+  static const int ACTIVATE_ATTEMPTS     = 2;
+
   // Number of memory types
   static const uint8_t NUMBER_OF_MEMORY_TYPES = 10;
 
@@ -221,10 +236,28 @@ public:
   int deviceRestart(void);
 
   /*!
-    Reboot remote device
-    @return VSCP_ERROR_SUCCESS is returned on success, otherwise error code
+    Activate the new image: send ACTIVATE NEW IMAGE with the activation
+    CRC (the sum of the CRCs of the blocks deviceLoad programmed) and wait
+    for its ACK. The node then commits the image and restarts. Call it
+    after a successful deviceLoad.
+    @return VSCP_ERROR_SUCCESS is returned on success, VSCP_ERROR_NACK if
+      the node refused (CRC mismatch or failed commit), VSCP_ERROR_TIMEOUT
+      if it did not answer, otherwise error code
   */
   int deviceReboot(void);
+
+  /*!
+    Set how long to wait (ms) for ACK BOOT LOADER, PROGRAM BLOCK ACK and
+    ACTIVATE NEW IMAGE ACK. The defaults are ENTER_BOOT_LOADER_TIMEOUT,
+    PROGRAM_BLOCK_TIMEOUT and ACTIVATE_TIMEOUT. Give a bridge that
+    programs a slow target more time to answer ACTIVATE.
+  */
+  void setEnterTimeout(uint32_t ms) { m_enterTimeout = ms; };
+  void setProgramTimeout(uint32_t ms) { m_programTimeout = ms; };
+  void setActivateTimeout(uint32_t ms) { m_activateTimeout = ms; };
+
+  /// Activation CRC of the last deviceLoad (sent by deviceReboot)
+  uint16_t getActivationCrc(void) { return m_crc16; };
 
   /*!
     Write block start to remote device
@@ -264,6 +297,7 @@ public:
     @param guid GUID for our device the expected event should originate from.
     @param response_event_ack ACK event type.
     @param response_event_nack  NACK event type.
+    @param timeout Wait for the answer in milliseconds.
     @return VSCP_ERROR_SUCCESS if ack is received within the timeout time. VSCP_ERROR_NACK if NACK
       event is received. VSCP_ERROR_TIMEOUT if timeout occurred.
   */
@@ -271,7 +305,7 @@ public:
                     cguid &guid,
                     uint16_t response_event_ack,
                     uint16_t response_event_nack,
-                    uint32_t timeout = BOOT_COMMAND_DEFAULT_RESPONSE_TIMEOUT);
+                    uint32_t timeout = RESPONSE_TIMEOUT);
 
 private:
   /// Current set page in register space on remote device
@@ -329,7 +363,17 @@ private:
   uint32_t m_numBlocks;
 
   /*!
-    CRC for full programming data.
+    Activation CRC: the sum (modulo 65536) of the CRCs of all
+    programmed blocks. Sent with ACTIVATE NEW IMAGE.
   */
   uint16_t m_crc16;
+
+  /// Wait for ACK BOOT LOADER (ms)
+  uint32_t m_enterTimeout;
+
+  /// Wait for PROGRAM BLOCK ACK (ms)
+  uint32_t m_programTimeout;
+
+  /// Wait for ACTIVATE NEW IMAGE ACK (ms)
+  uint32_t m_activateTimeout;
 };

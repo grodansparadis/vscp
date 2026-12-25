@@ -43,9 +43,11 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
+#include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <thread>
 
 ///////////////////////////////////////////////////////////////////////////////
 // CTORS
@@ -104,6 +106,11 @@ CBootDevice_VSCP::init(void)
   m_pAddr     = 0;
   m_numBlocks = 0;
   m_blockSize = 0;
+  m_crc16     = 0;
+
+  m_enterTimeout    = ENTER_BOOT_LOADER_TIMEOUT;
+  m_programTimeout  = PROGRAM_BLOCK_TIMEOUT;
+  m_activateTimeout = ACTIVATE_TIMEOUT;
   crcInit();
 }
 
@@ -282,16 +289,35 @@ CBootDevice_VSCP::deviceInit(cguid & /*ourguid*/, uint16_t /*devicecode*/, bool 
   ex.data[6]  = m_stdRegs.getRegisterPage() >> 8;
   ex.data[7]  = m_stdRegs.getRegisterPage() & 0xff;
 
-  if (VSCP_ERROR_SUCCESS != (rv = m_pclient->send(ex))) {
-    spdlog::error("VSCP bootloader: Failed to send enter bootloader event {0}", rv);
-    if (nullptr != m_statusCallback) {
-      m_statusCallback(-1, "VSCP bootloader: Failed to send enter bootloader event");
+  /*
+    ENTER BOOT LOADER goes to the running application. Some applications
+    reset into their loader without answering, and a loader that starts
+    without a session (the STM32F103 loaders) answers only an ENTER it
+    receives itself. So if no answer comes, send ENTER once more: every
+    loader answers a repeated ENTER from the same host with a new ACK.
+  */
+  vscpEventEx exEnter = ex;
+  for (int attempt = 0; attempt < ENTER_BOOT_LOADER_ATTEMPTS; attempt++) {
+    ex = exEnter;
+    if (VSCP_ERROR_SUCCESS != (rv = m_pclient->send(ex))) {
+      spdlog::error("VSCP bootloader: Failed to send enter bootloader event {0}", rv);
+      if (nullptr != m_statusCallback) {
+        m_statusCallback(-1, "VSCP bootloader: Failed to send enter bootloader event");
+      }
+      return rv;
     }
-    return rv;
+    rv = checkResponse(ex,
+                       node_guid,
+                       VSCP_TYPE_PROTOCOL_ACK_BOOT_LOADER,
+                       VSCP_TYPE_PROTOCOL_NACK_BOOT_LOADER,
+                       m_enterTimeout);
+    if (VSCP_ERROR_TIMEOUT != rv) {
+      break;
+    }
+    spdlog::debug("VSCP bootloader: No answer to enter bootloader, attempt {0}.", attempt + 1);
   }
 
-  if (VSCP_ERROR_SUCCESS !=
-      (rv = checkResponse(ex, node_guid, VSCP_TYPE_PROTOCOL_ACK_BOOT_LOADER, VSCP_TYPE_PROTOCOL_NACK_BOOT_LOADER))) {
+  if (VSCP_ERROR_SUCCESS != rv) {
     // Negative response on bootmode request- return
     spdlog::debug("VSCP bootloader: NACK received from set bootloader request.");
     if (nullptr != m_statusCallback) {
@@ -411,7 +437,8 @@ CBootDevice_VSCP::programBlock(uint32_t block)
   if (VSCP_ERROR_SUCCESS != (rv = checkResponse(ex,
                                                 node_guid,
                                                 VSCP_TYPE_PROTOCOL_PROGRAM_BLOCK_DATA_ACK,
-                                                VSCP_TYPE_PROTOCOL_PROGRAM_BLOCK_DATA_NACK))) {
+                                                VSCP_TYPE_PROTOCOL_PROGRAM_BLOCK_DATA_NACK,
+                                                m_programTimeout))) {
     spdlog::error("VSCP bootloader: Negative response from ProgramBlock. {0}", rv);
     if (nullptr != m_statusCallback) {
       m_statusCallback(-1, vscp_str_format("VSCP bootloader: Negative response from ProgramBlock. %d", rv).c_str());
@@ -577,8 +604,9 @@ CBootDevice_VSCP::deviceLoad(std::function<void(int, const char *)> /*statusCall
     m_statusCallback(0, "Starting firmware download");
   }
 
-  // Clear checksum
+  // Clear checksum and the activation CRC (sum of the block CRCs)
   m_checksum = 0;
+  m_crc16    = 0;
 
   // Iterate over memory types
   for (int memtype = 0; memtype < NUMBER_OF_MEMORY_TYPES; memtype++) {
@@ -677,7 +705,9 @@ CBootDevice_VSCP::deviceLoad(std::function<void(int, const char *)> /*statusCall
     }
 
     spdlog::debug("VSCP bootloader: Filled memory buffer with with data.");
-    m_statusCallback(-1, vscp_str_format("VSCP bootloader: Filled memory buffer with with data.").c_str());
+    if (nullptr != m_statusCallback) {
+      m_statusCallback(-1, "VSCP bootloader: Filled memory buffer with with data.");
+    }
 
     // Write blocks to remote device
 
@@ -778,6 +808,9 @@ CBootDevice_VSCP::deviceLoad(std::function<void(int, const char *)> /*statusCall
         }
 
         spdlog::debug("VSCP bootloader: Program block succeeded {0}.", block);
+
+        // The node adds the CRC of every programmed block to its activation CRC
+        m_crc16 = (uint16_t) (m_crc16 + crcFast(pbuf + (block * m_blockSize), m_blockSize));
         // Update transfer status
         if (nullptr != m_statusCallback) {
           m_statusCallback(
@@ -810,7 +843,63 @@ CBootDevice_VSCP::deviceLoad(std::function<void(int, const char *)> /*statusCall
 int
 CBootDevice_VSCP::deviceReboot(void)
 {
-  // int rv;
+  int rv = VSCP_ERROR_TIMEOUT;
+  vscpEventEx ex;
+
+  cguid node_guid;
+  m_stdRegs.getGUID(node_guid);
+
+  /*
+    ACTIVATE NEW IMAGE carries the activation CRC: the sum (modulo 65536)
+    of the CRCs of all programmed blocks. The node checks it, commits the
+    image and restarts. A bridge answers only after it has programmed its
+    target, so the wait is long. A repeated ACTIVATE (its ACK was lost)
+    is answered again, so a timeout is retried.
+  */
+  for (int attempt = 0; attempt < ACTIVATE_ATTEMPTS; attempt++) {
+
+    memset(&ex, 0, sizeof(ex));
+    ex.vscp_class = VSCP_CLASS1_PROTOCOL;
+    ex.vscp_type  = VSCP_TYPE_PROTOCOL_ACTIVATE_NEW_IMAGE;
+    ex.timestamp  = vscp_makeTimeStamp();
+    vscp_setEventExDateTimeBlockToNow(&ex);
+    ex.sizeData = 2;
+    ex.data[0]  = (m_crc16 >> 8) & 0xff;
+    ex.data[1]  = m_crc16 & 0xff;
+
+    if (VSCP_ERROR_SUCCESS != (rv = m_pclient->send(ex))) {
+      spdlog::error("VSCP bootloader: Failed to send activate new image event {0}", rv);
+      if (nullptr != m_statusCallback) {
+        m_statusCallback(-1, "VSCP bootloader: Failed to send activate new image event");
+      }
+      return rv;
+    }
+
+    rv = checkResponse(ex,
+                       node_guid,
+                       VSCP_TYPE_PROTOCOL_ACTIVATE_NEW_IMAGE_ACK,
+                       VSCP_TYPE_PROTOCOL_ACTIVATE_NEW_IMAGE_NACK,
+                       m_activateTimeout);
+    if (VSCP_ERROR_TIMEOUT != rv) {
+      break;
+    }
+    spdlog::debug("VSCP bootloader: No answer to activate new image, attempt {0}.", attempt + 1);
+  }
+
+  if (VSCP_ERROR_SUCCESS != rv) {
+    spdlog::error("VSCP bootloader: Activate new image failed. crc={0:04X} rv={1}", m_crc16, rv);
+    if (nullptr != m_statusCallback) {
+      m_statusCallback(-1,
+                       vscp_str_format("VSCP bootloader: Activate new image failed. crc=%04X rv=%d", m_crc16, rv)
+                         .c_str());
+    }
+    return rv;
+  }
+
+  spdlog::debug("VSCP bootloader: New image activated. crc={0:04X}", m_crc16);
+  if (nullptr != m_statusCallback) {
+    m_statusCallback(100, "VSCP bootloader: New image activated, the node restarts.");
+  }
   return VSCP_ERROR_SUCCESS;
 }
 
@@ -826,16 +915,14 @@ CBootDevice_VSCP::checkResponse(vscpEventEx &ex,
                                 uint32_t timeout)
 {
   int rv = VSCP_ERROR_TIMEOUT;
-  time_t tstart, tnow;
 
-  // Get start time
-  time(&tstart);
+  // timeout is in milliseconds
+  uint32_t tstart = vscp_getMsTimeStamp();
 
   while (true) {
 
     // Test for timeout
-    time(&tnow);
-    if ((unsigned long) (tnow - tstart) > timeout) {
+    if ((uint32_t) (vscp_getMsTimeStamp() - tstart) > timeout) {
       spdlog::debug("VSCP Bootloader: Timeout.");
       rv = VSCP_ERROR_TIMEOUT;
       break;
@@ -844,7 +931,9 @@ CBootDevice_VSCP::checkResponse(vscpEventEx &ex,
     uint16_t cnt;
     if ((VSCP_ERROR_SUCCESS == m_pclient->getcount(&cnt)) && cnt) {
 
-      rv = m_pclient->receive(ex);
+      if (VSCP_ERROR_SUCCESS != m_pclient->receive(ex)) {
+        continue;
+      }
 
       cguid evguid(ex.GUID);
 
@@ -880,14 +969,15 @@ CBootDevice_VSCP::checkResponse(vscpEventEx &ex,
       }
       else {
 
-        // Level I - Only LSB byte (nickname id) is of interest
+        // Level I - Only LSB byte (nickname id) is of interest. The node
+        // sends with its nickname, which need not be the last GUID byte.
 
         // ACK received?
         if ((VSCP_CLASS1_PROTOCOL == ex.vscp_class) && (response_event_ack == ex.vscp_type) &&
-            guid[15] == ex.GUID[15]) {
+            (uint8_t) m_nodeid == ex.GUID[15]) {
           // ACK response
           spdlog::debug("VSCP bootloader: Check response: Level I ACK received. nickname={0} ev.nickname={1}",
-                        guid[15],
+                        m_nodeid,
                         ex.GUID[15]);
           rv = VSCP_ERROR_SUCCESS;
           break;
@@ -895,18 +985,22 @@ CBootDevice_VSCP::checkResponse(vscpEventEx &ex,
 
         // NACK received?
         if ((VSCP_CLASS1_PROTOCOL == ex.vscp_class) && (response_event_nack == ex.vscp_type) &&
-            guid[15] == ex.GUID[15]) {
-          // ACK response
+            (uint8_t) m_nodeid == ex.GUID[15]) {
+          // NACK response
           spdlog::error("VSCP bootloader: Check response: Level I NACK received. nickname={0} ev.nickname={1}",
-                        guid[15],
+                        m_nodeid,
                         ex.GUID[15]);
           if (nullptr != m_statusCallback) {
             m_statusCallback(-1, "VSCP bootloader: Check response: Level I NACK received");
           }
-          rv = VSCP_ERROR_SUCCESS;
+          rv = VSCP_ERROR_NACK;
           break;
         }
       }
+    }
+    else {
+      // Nothing received yet: do not spin
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
   } // while
 
