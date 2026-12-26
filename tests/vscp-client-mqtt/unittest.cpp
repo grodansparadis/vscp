@@ -823,3 +823,128 @@ TEST(VscpClientMqtt, SetfilterAppliesToReceivedEvents)
   client.setfilter(filter);
   EXPECT_EQ(1, queuedAfter(client, { 10, 20, 10 }));
 }
+
+// ---------------------------------------------------------------------------
+//                 Connection object life cycle (no broker needed)
+// ---------------------------------------------------------------------------
+
+#ifndef WIN32
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <thread>
+
+namespace {
+
+// A minimal MQTT server: answers each CONNECT with a CONNACK (accepted)
+// and keeps the connection until the client closes it.
+class FakeBroker {
+public:
+  FakeBroker()
+  {
+    m_fd = socket(AF_INET, SOCK_STREAM, 0);
+    int one = 1;
+    setsockopt(m_fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    struct sockaddr_in a = {};
+    a.sin_family         = AF_INET;
+    a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+    bind(m_fd, (struct sockaddr *) &a, sizeof(a));
+    listen(m_fd, 8);
+    socklen_t l = sizeof(a);
+    getsockname(m_fd, (struct sockaddr *) &a, &l);
+    m_port   = ntohs(a.sin_port);
+    m_thread = std::thread([this]() {
+      for (;;) {
+        int c = accept(m_fd, nullptr, nullptr);
+        if (c < 0) {
+          return;
+        }
+        m_accepted++;
+        std::thread([c]() {
+          char buf[512];
+          while (recv(c, buf, sizeof(buf), 0) > 0) {
+            if ((buf[0] & 0xF0) == 0x10) {
+              const char connack[] = { 0x20, 0x02, 0x00, 0x00 };
+              send(c, connack, sizeof(connack), MSG_NOSIGNAL);
+            }
+          }
+          close(c);
+        }).detach();
+      }
+    });
+  }
+  ~FakeBroker()
+  {
+    shutdown(m_fd, SHUT_RDWR);
+    close(m_fd);
+    m_thread.join();
+  }
+  uint16_t port(void) const { return m_port; }
+  int accepted(void) const { return m_accepted; }
+
+private:
+  int m_fd        = -1;
+  uint16_t m_port = 0;
+  std::atomic<int> m_accepted{ 0 };
+  std::thread m_thread;
+};
+
+json
+clientConfig(uint16_t port)
+{
+  json j;
+  j["host"]      = "tcp://127.0.0.1";
+  j["port"]      = port;
+  j["clientid"]  = "lifecycle-test";
+  j["keepalive"] = 30;
+  return j;
+}
+
+} // namespace
+
+TEST(VscpClientMqtt, DisconnectWithoutConnectIsHarmless)
+{
+  vscpClientMqtt client;
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, client.disconnect());
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, client.disconnect());
+}
+
+TEST(VscpClientMqtt, FailedConnectThenDestroy)
+{
+  // Port 1 on loopback: nobody listens
+  vscpClientMqtt client;
+  ASSERT_TRUE(client.initFromJson(clientConfig(1).dump()));
+  EXPECT_NE(VSCP_ERROR_SUCCESS, client.connect());
+  EXPECT_FALSE(client.isConnected());
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, client.disconnect());
+  // A second failed connect must not leak the first connection object
+  EXPECT_NE(VSCP_ERROR_SUCCESS, client.connect());
+}
+
+TEST(VscpClientMqtt, ConnectDisconnectReconnect)
+{
+  FakeBroker broker;
+  vscpClientMqtt client;
+  ASSERT_TRUE(client.initFromJson(clientConfig(broker.port()).dump()));
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, client.connect());
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, client.disconnect());
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, client.disconnect()); // Twice is fine
+  ASSERT_EQ(VSCP_ERROR_SUCCESS, client.connect());     // A new connection object
+  EXPECT_EQ(VSCP_ERROR_SUCCESS, client.disconnect());
+  EXPECT_EQ(2, broker.accepted());
+}
+
+TEST(VscpClientMqtt, DestroyWhileConnected)
+{
+  FakeBroker broker;
+  {
+    vscpClientMqtt client;
+    ASSERT_TRUE(client.initFromJson(clientConfig(broker.port()).dump()));
+    ASSERT_EQ(VSCP_ERROR_SUCCESS, client.connect());
+  } // The destructor disconnects and frees the connection object
+  SUCCEED();
+}
+#endif

@@ -742,10 +742,8 @@ vscpClientMqtt::~vscpClientMqtt()
 {
   spdlog::trace("VSCP MQTT CLIENT: MQTT CLIENT: destructor vscp_client_mqtt object.");
 
-  // Disconnect if we still are connected
-  if (isConnected()) {
-    disconnect();
-  }
+  // Disconnect and free the connection object
+  disconnect();
 
   // Clean up the lib
   mosquitto_lib_cleanup();
@@ -1880,6 +1878,13 @@ vscpClientMqtt::init(void)
 {
   int rv = 0;
 
+  // A new connection object for each connect: free the one of an earlier connect
+  if (nullptr != m_mosq) {
+    mosquitto_loop_stop(m_mosq, true);
+    mosquitto_destroy(m_mosq);
+    m_mosq = nullptr;
+  }
+
   if (m_clientid.length()) {
 
     /*
@@ -2361,21 +2366,27 @@ vscpClientMqtt::disconnect(void)
 
   spdlog::debug("VSCP MQTT CLIENT: Enter disconnect.");
 
-  if (isCallbackEvActive() && isCallbackExActive()) {
-    pthread_join(m_tid, nullptr);
+  // Nothing to do when there is no connection object (never connected,
+  // or already disconnected)
+  if (nullptr == m_mosq) {
+    return VSCP_ERROR_SUCCESS;
   }
 
-  // Disconnect from MQTT broker}
+  // Disconnect from MQTT broker. Not connected (the broker went away) is fine.
   rv = mosquitto_disconnect(m_mosq);
-  if (MOSQ_ERR_SUCCESS != rv) {
+  if ((MOSQ_ERR_SUCCESS != rv) && (MOSQ_ERR_NO_CONN != rv)) {
     spdlog::error("VSCP MQTT CLIENT: mosquitto_disconnect failed. rv={0} {1}", rv, mosquitto_strerror(rv));
   }
 
-  // stop the worker loop
-  rv = mosquitto_loop_stop(m_mosq, false);
-  if (MOSQ_ERR_SUCCESS != rv) {
+  // Stop the network loop (force it when there was no connection to close)
+  rv = mosquitto_loop_stop(m_mosq, (MOSQ_ERR_NO_CONN == rv));
+  if ((MOSQ_ERR_SUCCESS != rv) && (MOSQ_ERR_NO_CONN != rv) && (MOSQ_ERR_INVAL != rv)) {
     spdlog::error("VSCP MQTT CLIENT: mosquitto_loop_stop failed. rv={0} {1}", rv, mosquitto_strerror(rv));
   }
+
+  // Free the connection object (it was never freed before)
+  mosquitto_destroy(m_mosq);
+  m_mosq = nullptr;
 
   return VSCP_ERROR_SUCCESS;
 }
