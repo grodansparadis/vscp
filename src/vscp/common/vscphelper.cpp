@@ -1450,8 +1450,8 @@ vscp_parseISOCombined(struct tm *ptm, std::string &dt)
     pos++; // Move past '-'
     isodt = isodt.substr(pos);
 
-    // month
-    ptm->tm_mon = stoi(isodt.c_str(), &pos);
+    // month (struct tm counts months from 0)
+    ptm->tm_mon = stoi(isodt.c_str(), &pos) - 1;
     pos++; // Move past '-'
     isodt = isodt.substr(pos);
 
@@ -6178,8 +6178,9 @@ vscp_convertJSONToEvent(vscpEvent *pev, std::string &strJSON)
 
     // obid
     pev->obid = 0;
-    if (j.contains("obid") && j["obid"].is_number_unsigned()) {
-      pev->obid = j.at("obid").get<uint32_t>();
+    const char *obid_key = get_numeric_key("obid", "vscpObId");
+    if ((nullptr != obid_key) && j[obid_key].is_number_unsigned()) {
+      pev->obid = j.at(obid_key).get<uint32_t>();
     }
 
     // Always use nanosecond timestamp (frame type 1)
@@ -6449,8 +6450,9 @@ vscp_convertJSONToEventEx(vscpEventEx *pex, std::string &strJSON)
 
     // obid
     pex->obid = 0;
-    if (j.contains("obid") && j["obid"].is_number_unsigned()) {
-      pex->obid = j.at("obid").get<uint32_t>();
+    const char *obid_key = get_numeric_key("obid", "vscpObId");
+    if ((nullptr != obid_key) && j[obid_key].is_number_unsigned()) {
+      pex->obid = j.at(obid_key).get<uint32_t>();
     }
 
     // Always use nanosecond timestamp (frame type 1)

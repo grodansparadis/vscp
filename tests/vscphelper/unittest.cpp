@@ -1936,7 +1936,7 @@ TEST(VscpHelper, convertJSONToEvent_LegacyVscpKeys)
 {
     std::string strJSON = R"({
         "vscpHead": 263,
-        "obid": 77,
+        "vscpObId": 77,
         "vscpDateTime": "2026-03-12T14:30:45Z",
         "vscpTimeStamp": 123456,
         "vscpClass": 1040,
@@ -1953,8 +1953,8 @@ TEST(VscpHelper, convertJSONToEvent_LegacyVscpKeys)
 
     EXPECT_EQ(263, event.head);
     EXPECT_EQ(77, event.obid);
-    EXPECT_GT(event.timestamp_ns, 1700000000000000000ULL);
-    EXPECT_LT(event.timestamp_ns, 2000000000000000000ULL);
+    // 2026-03-12T14:30:45Z plus 123456 us
+    EXPECT_EQ(1773325845000000000ULL + 123456000ULL, event.timestamp_ns);
     EXPECT_EQ(0xffff, event.year);
     EXPECT_EQ(0xff, event.month);
     EXPECT_EQ(1040, event.vscp_class);
@@ -2041,7 +2041,7 @@ TEST(VscpHelper, convertJSONToEventEx_LegacyVscpKeys)
 {
     std::string strJSON = R"({
         "vscpHead": 263,
-        "obid": 88,
+        "vscpObId": 88,
         "vscpDateTime": "2026-03-12T14:30:45Z",
         "vscpTimeStamp": 654321,
         "vscpClass": 20,
@@ -2057,8 +2057,8 @@ TEST(VscpHelper, convertJSONToEventEx_LegacyVscpKeys)
 
     EXPECT_EQ(263, eventEx.head);
     EXPECT_EQ(88, eventEx.obid);
-    EXPECT_GT(eventEx.timestamp_ns, 1700000000000000000ULL);
-    EXPECT_LT(eventEx.timestamp_ns, 2000000000000000000ULL);
+    // 2026-03-12T14:30:45Z plus 654321 us
+    EXPECT_EQ(1773325845000000000ULL + 654321000ULL, eventEx.timestamp_ns);
     EXPECT_EQ(0xffff, eventEx.year);
     EXPECT_EQ(0xff, eventEx.month);
     EXPECT_EQ(20, eventEx.vscp_class);
@@ -2529,6 +2529,42 @@ TEST(VscpHelper, calc_crc_EventEx)
 //                         XML Parsing Tests for Frame Types
 // =============================================================================
 
+TEST(VscpHelper, parseISOCombined_MonthFromZero)
+{
+    struct tm tm;
+    memset(&tm, 0, sizeof(tm));
+    std::string dt = "2026-01-02T03:04:05Z";
+    ASSERT_TRUE(vscp_parseISOCombined(&tm, dt));
+    EXPECT_EQ(126, tm.tm_year);
+    EXPECT_EQ(0, tm.tm_mon); // January: struct tm counts months from 0
+    EXPECT_EQ(2, tm.tm_mday);
+    EXPECT_EQ(3, tm.tm_hour);
+    EXPECT_EQ(4, tm.tm_min);
+    EXPECT_EQ(5, tm.tm_sec);
+    EXPECT_EQ(1767323045, (long long) timegm(&tm));
+
+    // December stays in the same year
+    dt = "2025-12-31T23:59:59Z";
+    memset(&tm, 0, sizeof(tm));
+    ASSERT_TRUE(vscp_parseISOCombined(&tm, dt));
+    EXPECT_EQ(11, tm.tm_mon);
+    EXPECT_EQ(1767225599, (long long) timegm(&tm));
+}
+
+TEST(VscpHelper, convertJSONToEventEx_DateRoundTrip)
+{
+    // A date in, the same date out
+    std::string strJSON = R"({"vscpHead":0,"vscpClass":10,"vscpType":6,"vscpDateTime":"2026-01-02T03:04:05Z",)"
+                          R"("vscpGuid":"00:00:00:00:00:00:00:00:00:00:00:00:00:01:00:02","vscpData":[1]})";
+    vscpEventEx ex;
+    memset(&ex, 0, sizeof(ex));
+    ASSERT_TRUE(vscp_convertJSONToEventEx(&ex, strJSON));
+    EXPECT_EQ(1767323045000000000ULL, ex.timestamp_ns);
+    std::string dt;
+    ASSERT_TRUE(vscp_getDateStringFromEventEx(dt, &ex));
+    EXPECT_EQ(0u, dt.find("2026-01-02T03:04:05")) << dt;
+}
+
 TEST(VscpHelper, convertXMLToEvent_OriginalFrame)
 {
     vscpEvent event;
@@ -2544,9 +2580,8 @@ TEST(VscpHelper, convertXMLToEvent_OriginalFrame)
     // Always produces frame type 1 (UNIX_NS)
     EXPECT_EQ(VSCP_HEADER16_FRAME_VERSION_UNIX_NS, event.head & VSCP_HEADER16_FRAME_VERSION_MASK);
     EXPECT_EQ(123u, event.obid);
-    // Timestamp should be converted to nanoseconds (> year 2020 in nanoseconds)
-    EXPECT_GT(event.timestamp_ns, 1577836800000000000ULL);  // > 2020-01-01
-    EXPECT_LT(event.timestamp_ns, 2524608000000000000ULL);  // < 2050-01-01
+    // 2024-01-15T10:30:00Z plus 50817 us
+    EXPECT_EQ(1705314600000000000ULL + 50817000ULL, event.timestamp_ns);
     EXPECT_EQ(10, event.vscp_class);
     EXPECT_EQ(8, event.vscp_type);
     EXPECT_EQ(5, event.sizeData);

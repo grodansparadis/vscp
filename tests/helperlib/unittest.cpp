@@ -640,7 +640,7 @@ TEST(HelperLib, vscp_convertEventToString)
     bool rv = vscp_convertEventToString(str, &e);
     ASSERT_TRUE(rv);
     //printf("%s\n",str.c_str());
-    ASSERT_STREQ(str.c_str(), "0,10,6,0,1981-03-27T20:20:11Z,87654321,00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00,0x80,0x02,0x1B,0x22");
+    ASSERT_STREQ(str.c_str(), "0,10,6,0,1981-02-27T20:20:11Z,87654321,00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00,0x80,0x02,0x1B,0x22");
 
     vscp_deleteEvent(&e);    
 }
@@ -676,7 +676,7 @@ TEST(HelperLib, vscp_convertEventExToString)
     bool rv = vscp_convertEventExToString(str, &ex);
     ASSERT_TRUE(rv);
     //printf("%s\n",str.c_str());
-    ASSERT_STREQ(str.c_str(), "0,10,6,0,1981-03-27T20:20:11Z,87654321,00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00,0x80,0x02,0x1B,0x22");
+    ASSERT_STREQ(str.c_str(), "0,10,6,0,1981-02-27T20:20:11Z,87654321,00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00,0x80,0x02,0x1B,0x22");
 }
 
 //-----------------------------------------------------------------------------
@@ -832,7 +832,7 @@ TEST(HelperLib, vscp_getDateStringFromEvent)
     bool rv = vscp_getDateStringFromEvent(dt2, &e);
     ASSERT_TRUE(rv);
     //printf("%s\n",dt2.c_str());
-    ASSERT_STREQ(dt2.c_str(), "1981-03-27T20:20:11Z");
+    ASSERT_STREQ(dt2.c_str(), "1981-02-27T20:20:11Z");
 
     vscp_deleteEvent(&e);
 }
@@ -868,7 +868,7 @@ TEST(HelperLib, vscp_getDateStringFromEventEx)
     bool rv = vscp_getDateStringFromEventEx(dt2, &ex);
     ASSERT_TRUE(rv);
     //printf("%s\n",dt2.c_str());
-    ASSERT_STREQ(dt2.c_str(), "1981-03-27T20:20:11Z");
+    ASSERT_STREQ(dt2.c_str(), "1981-02-27T20:20:11Z");
 
 }
 
@@ -904,7 +904,7 @@ TEST(HelperLib, vscp_setVscpEventFromString)
     bool rv = vscp_getDateStringFromEvent(dt2, &e);
     ASSERT_TRUE(rv);
     //printf("%s\n",dt2.c_str());
-    ASSERT_STREQ(dt2.c_str(), "1981-03-27T20:20:11Z");
+    ASSERT_STREQ(dt2.c_str(), "1981-02-27T20:20:11Z");
 
     vscp_deleteEvent(&e);
 }
