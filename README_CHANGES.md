@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Docs: link to the documentation at the top of the README
 - Dates in events read from JSON and XML were one month late: `vscp_parseISOCombined()` stored the month 1-12 in `tm_mon`, which counts from 0, so `2026-01-02T03:04:05Z` became February 2 in every event made by `vscp_convertJSONToEvent()`, `vscp_convertJSONToEventEx()`, `vscp_convertXMLToEvent()`, `vscp_convertXMLToEventEx()` and the string conversion. The tests that expected the wrong month are corrected, and tests in tests/vscphelper check the exact times now
 - JSON to event: the legacy key `vscpObId` is read, as `vscpHead`, `vscpClass` and the other legacy keys are (only `obid` was)
 - MQTT client (`vscpClientMqtt`): the libmosquitto connection object was never freed (no `mosquitto_destroy`), and each `connect()` made a new one, so every connect leaked one. `disconnect()` now frees it, `connect()` frees one left by an earlier connect, and the destructor always disconnects. `disconnect()` without a connection (never connected, or called twice) does nothing and no longer logs "mosquitto_disconnect failed" / "mosquitto_loop_stop failed". `disconnect()` no longer joins a worker thread that was never started (undefined behaviour when both event callbacks were set). Tests in tests/vscp-client-mqtt with a small fake broker
