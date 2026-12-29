@@ -35,11 +35,11 @@
 // 36/37/38/39/42/44/45 I M P O T A N T ! ! !
 #define VSCPD_MAJOR_VERSION     26
 #define VSCPD_MINOR_VERSION     12
-#define VSCPD_REVISION_VERSION  28
-#define VSCPD_PATCH_VERSION     54
+#define VSCPD_REVISION_VERSION  29
+#define VSCPD_PATCH_VERSION     56
 
 
-#define VSCPD_DISPLAY_VERSION   "26.12.28.54"
+#define VSCPD_DISPLAY_VERSION   "26.12.29.56"
 
 #define VSCPD_COPYRIGHT                                                     \
     "Copyright (C) 2000-2026 Ake Hedman and contributors, the VSCP project, "                \
