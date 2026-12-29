@@ -160,10 +160,10 @@ PyPI packages plus small scripts that push sensor readings into VSCP.
 | [vscp-python-send-file-measurement](https://github.com/grodansparadis/vscp-python-send-file-measurement) | Sends a value from stdin as a level II measurement. | 2021-09 |
 | [vscp-python-sensorpuck](https://github.com/grodansparadis/vscp-python-sensorpuck) | Reads a Silicon Labs Sensor Puck. | 2021-08 |
 | [vscp-python-digitemp](https://github.com/grodansparadis/vscp-python-digitemp) | Forwards digitemp 1-Wire readings over the tcp/ip link. | 2021-06 |
-| [pyvscpws2](https://github.com/grodansparadis/pyvscpws2) | Websocket ws2 client for Python. | 2020-10 |
-| [pyvscpudp](https://github.com/grodansparadis/pyvscpudp) | VSCP over UDP for Python. | 2020-10 |
-| [pyvscpws1](https://github.com/grodansparadis/pyvscpws1) | Websocket ws1 client for Python. | 2020-10 |
-| [pyvscpmulticast](https://github.com/grodansparadis/pyvscpmulticast) | VSCP over multicast for Python. | 2020-10 |
+| [pyvscpws2](https://github.com/grodansparadis/pyvscpws2) | Websocket ws2 (JSON) client for Python (PyPI); [manual](https://grodansparadis.github.io/pyvscpws2/). | 2020-10 |
+| [pyvscpudp](https://github.com/grodansparadis/pyvscpudp) | VSCP over UDP for Python, with AES and HMAC frames (PyPI); [manual](https://grodansparadis.github.io/pyvscpudp/). | 2020-10 |
+| [pyvscpws1](https://github.com/grodansparadis/pyvscpws1) | Websocket ws1 (text) client for Python (PyPI); [manual](https://grodansparadis.github.io/pyvscpws1/). | 2020-10 |
+| [pyvscpmulticast](https://github.com/grodansparadis/pyvscpmulticast) | VSCP over multicast for Python, with AES and HMAC frames (PyPI); [manual](https://grodansparadis.github.io/pyvscpmulticast/). | 2020-10 |
 
 ## Node.js, Node-RED and Arduino (15)
 
