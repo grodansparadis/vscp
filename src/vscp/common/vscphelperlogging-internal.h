@@ -5,7 +5,7 @@
 //
 // The MIT License (MIT)
 //
-// Copyright (C) 2000-2026 Åke Hedman and contributors, The VSCP Project,
+// Copyright (C) 2000-2027 Åke Hedman and contributors, The VSCP Project,
 // <akhe@vscp.org>
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy

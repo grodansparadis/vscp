@@ -7,7 +7,7 @@
 //
 // This file is part of the CANAL (https://www.vscp.org) 
 //
-// Copyright (C) 2000-2026 Ake Hedman, D of Scandinavia, <akhe@eurosource.se>
+// Copyright (C) 2000-2027 Ake Hedman, D of Scandinavia, <akhe@eurosource.se>
 // 
 // This file is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of

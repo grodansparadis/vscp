@@ -7,7 +7,7 @@
 //
 // The MIT License (MIT)
 //
-// Copyright (C) 2000-2026 Ake Hedman and contributors, the VSCP project
+// Copyright (C) 2000-2027 Ake Hedman and contributors, the VSCP project
 // <info@vscp.org>
 //
 

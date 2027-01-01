@@ -1,5 +1,5 @@
 // Shared socket and receive-queue support for the UDP and multicast clients.
-// Copyright (C) 2007-2026 Ake Hedman, the VSCP project
+// Copyright (C) 2007-2027 Ake Hedman, the VSCP project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef VSCP_CLIENT_DATAGRAM_H

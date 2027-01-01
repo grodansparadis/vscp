@@ -6,7 +6,7 @@ Author-email: Ake Hedman <akhe@paradiseofthefrog.com>
 Maintainer-email: VSCP Project <info@vscp.org>
 License: MIT License
         
-        Copyright (C) 2000-2026 Ake Hedman and contributors, the VSCP project <info@vscp.org>
+        Copyright (C) 2000-2027 Ake Hedman and contributors, the VSCP project <info@vscp.org>
         
         Permission is hereby granted, free of charge, to any person obtaining a copy
         of this software and associated documentation files (the "Software"), to deal
@@ -589,7 +589,7 @@ pip install dist/vscp_level2_client-*.whl
 
 ## License
 
-MIT License - Copyright (C) 2000-2026 Ake Hedman and contributors, the VSCP project
+MIT License - Copyright (C) 2000-2027 Ake Hedman and contributors, the VSCP project
 
 ## Contributing
 

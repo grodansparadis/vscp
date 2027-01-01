@@ -124,7 +124,7 @@ We would also like to thank the following open-source projects on which much of 
 
 _Great things are built on the shoulders of giants. Thank you!_
 
-Copyright (C) 2000-2026 Ake Hedman and contributors, the VSCP project — MIT license.
+Copyright (C) 2000-2027 Ake Hedman and contributors, the VSCP project — MIT license.
 
 ## Manual as PDF
 

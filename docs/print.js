@@ -28,7 +28,7 @@
     ></script>
 
   The same file is used in all VSCP repositories with docsify docs.
-  Copyright (C) 2026 Ake Hedman, the VSCP project <info@vscp.org>
+  Copyright (C) 2026-2027 Ake Hedman, the VSCP project <info@vscp.org>
   MIT license.
 */
 (function () {

@@ -5,7 +5,7 @@
 # Defines the VSCP shared library targets
 # for use as a subproject by the VSCP daemon and other consumers.
 #
-# Copyright (C) 2000-2026 Ake Hedman and contributors, the VSCP project
+# Copyright (C) 2000-2027 Ake Hedman and contributors, the VSCP project
 # SPDX-License-Identifier: MIT
 #
 # Usage as a subproject (e.g. from the vscp-daemon repo):

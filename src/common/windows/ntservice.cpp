@@ -158,7 +158,7 @@ BOOL CNTService::ParseStandardArgs(int argc, char* argv[])
 
 void CNTService::showHelp( void )
 {
-    printf("\nVSCP Service - (C) 2000-2026 the VSCP project\n");
+    printf("\nVSCP Service - (C) 2000-2027 the VSCP project\n");
     printf("===============================================\n\n");
     printf("Command line switches.\n");
     printf("----------------------\n");
