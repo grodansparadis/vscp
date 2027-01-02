@@ -656,6 +656,44 @@ vscp_decryptFrameOpenSSL(uint8_t *output,
 // https://github.com/nlohmann/json
 using json = nlohmann::json;
 
+////////////////////////////////////////////////////////////////////////////////
+// jsonArrayToBytes
+//
+// Event data from a JSON array. Every element must be an integer 0-255: a
+// float, a string or a value out of range fails (converting such a value
+// straight to uint8_t is undefined for floats and silently wrong for the rest).
+//
+
+static bool
+jsonArrayToBytes(const json &arr, std::vector<uint8_t> &out)
+{
+  out.clear();
+  if (!arr.is_array()) {
+    return false;
+  }
+  out.reserve(arr.size());
+  for (const auto &v : arr) {
+    if (v.is_number_unsigned()) {
+      uint64_t u = v.get<uint64_t>();
+      if (u > 255) {
+        return false;
+      }
+      out.push_back((uint8_t) u);
+    }
+    else if (v.is_number_integer()) {
+      int64_t i = v.get<int64_t>();
+      if ((i < 0) || (i > 255)) {
+        return false;
+      }
+      out.push_back((uint8_t) i);
+    }
+    else {
+      return false;
+    }
+  }
+  return true;
+}
+
 // ***************************************************************************
 //                              General Helpers
 // ***************************************************************************
@@ -6208,6 +6246,10 @@ vscp_convertJSONToEvent(vscpEvent *pev, std::string &strJSON)
         memset(&tm, 0, sizeof(tm));
         if (vscp_parseISOCombined(&tm, dtStr)) {
           time_t t             = timegm(&tm);
+          if (t < 0) {
+            // timegm failed or the date is before 1970: no unsigned timestamp
+            return helperLogBoolResult(__func__, false);
+          }
           pev->timestamp_ns = (uint64_t) t * 1000000000ULL;
           // Add microsecond timestamp if present
           if ((nullptr != timestamp_key) && j[timestamp_key].is_number_unsigned()) {
@@ -6268,7 +6310,10 @@ vscp_convertJSONToEvent(vscpEvent *pev, std::string &strJSON)
     pev->pdata    = nullptr;
     const char *data_key = get_array_key("data", "vscpData");
     if ((nullptr != data_key) && j[data_key].is_array()) {
-      std::vector<std::uint8_t> data_array = j.at(data_key);
+      std::vector<std::uint8_t> data_array;
+      if (!jsonArrayToBytes(j.at(data_key), data_array)) {
+        return helperLogBoolResult(__func__, false);
+      }
       // Check size
       if (data_array.size() > VSCP_MAX_DATA) {
         return helperLogBoolResult(__func__, false);
@@ -6480,6 +6525,10 @@ vscp_convertJSONToEventEx(vscpEventEx *pex, std::string &strJSON)
         memset(&tm, 0, sizeof(tm));
         if (vscp_parseISOCombined(&tm, dtStr)) {
           time_t t               = timegm(&tm);
+          if (t < 0) {
+            // timegm failed or the date is before 1970: no unsigned timestamp
+            return helperLogBoolResult(__func__, false);
+          }
           pex->timestamp_ns = (uint64_t) t * 1000000000ULL;
           // Add microsecond timestamp if present
           if ((nullptr != timestamp_key) && j[timestamp_key].is_number_unsigned()) {
@@ -6539,7 +6588,10 @@ vscp_convertJSONToEventEx(vscpEventEx *pex, std::string &strJSON)
     pex->sizeData = 0;
     const char *data_key = get_array_key("data", "vscpData");
     if ((nullptr != data_key) && j[data_key].is_array()) {
-      std::vector<std::uint8_t> data_array = j.at(data_key);
+      std::vector<std::uint8_t> data_array;
+      if (!jsonArrayToBytes(j.at(data_key), data_array)) {
+        return helperLogBoolResult(__func__, false);
+      }
 
       // Check size
       if (data_array.size() > VSCP_MAX_DATA) {
@@ -8599,25 +8651,26 @@ unsigned long
 vscp_makeTimeStamp(void)
 {
   helperLogEntry(__func__);
-  uint32_t us; // Microseconds
+  // Microseconds since the epoch, kept to the low 32 bits: the VSCP event
+  // timestamp is a free running microsecond counter that wraps about every
+  // 71.6 minutes (the unsigned conversion wraps, it is well defined).
+  uint64_t us;
 
 #ifdef WIN32
-  us = (uint32_t) (double(std::chrono::duration_cast<std::chrono::microseconds>(
-                            std::chrono::system_clock::now().time_since_epoch())
-                            .count()) /
-                   double(1000000));
+  us = (uint64_t) std::chrono::duration_cast<std::chrono::microseconds>(
+         std::chrono::system_clock::now().time_since_epoch())
+         .count();
 #else
-  time_t s; // Seconds
   struct timespec spec;
 
   if (clock_gettime(CLOCK_REALTIME, &spec) != 0) {
     helperLogFailure(__func__, errno);
+    return 0;
   }
 
-  s  = spec.tv_sec;
-  us = round(s * 1000 + spec.tv_nsec / 1000); // Convert to microseconds
+  us = (uint64_t) spec.tv_sec * 1000000ULL + (uint64_t) (spec.tv_nsec / 1000);
 #endif
-  return us;
+  return (uint32_t) us;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

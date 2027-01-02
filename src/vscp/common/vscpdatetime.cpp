@@ -33,6 +33,7 @@
 
 #include <string>
 #include <chrono>
+#include <cstdint>
 
 #include <stdio.h>
 #include <string.h>
@@ -65,20 +66,43 @@ vscpdatetime::getTimeStruct(void) const
 // Helper: setFromTimeStruct
 //
 
-void 
+// Fails, and leaves the timestamp as it was, when timegm() fails or the time
+// does not fit the nanosecond timestamp (int64_t nanoseconds reach about
+// 292 years either side of 1970, so years before 1678 or after 2261), or when
+// nanoseconds is a second or more.
+bool
 vscpdatetime::setFromTimeStruct(const struct tm& tm, uint32_t nanoseconds)
 {
+    if (nanoseconds >= NS_PER_SECOND) {
+        return false;
+    }
+
     struct tm temp = tm;
     temp.tm_isdst = 0;
-    
+
     // Use timegm (or _mkgmtime on Windows) to convert UTC tm to time_t
 #ifdef WIN32
     time_t secs = _mkgmtime(&temp);
 #else
     time_t secs = timegm(&temp);
 #endif
-    
+
+    // -1 is also 23:59:59 on 31 December 1969: only an error if tm is not that
+    if ((secs == (time_t)-1) &&
+        !((temp.tm_year == 69) && (temp.tm_mon == 11) && (temp.tm_mday == 31) &&
+          (temp.tm_hour == 23) && (temp.tm_min == 59) && (temp.tm_sec == 59))) {
+        return false;
+    }
+
+    // secs * NS_PER_SECOND + nanoseconds must fit in int64_t
+    const int64_t maxSecs = (INT64_MAX - (NS_PER_SECOND - 1)) / NS_PER_SECOND;
+    const int64_t minSecs = INT64_MIN / NS_PER_SECOND;
+    if ((static_cast<int64_t>(secs) > maxSecs) || (static_cast<int64_t>(secs) < minSecs)) {
+        return false;
+    }
+
     m_timestamp = static_cast<int64_t>(secs) * NS_PER_SECOND + nanoseconds;
+    return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -209,8 +233,7 @@ vscpdatetime::setDate(uint16_t year, uint8_t month, uint8_t day)
     tm.tm_mday = day;
     
     uint32_t nanos = getNanoSeconds();
-    setFromTimeStruct(tm, nanos);
-    return true;
+    return setFromTimeStruct(tm, nanos);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -253,14 +276,14 @@ vscpdatetime::setTime(uint8_t hour,
     if (hour > 23) return false;
     if (minute > 59) return false;
     if (second > 59) return false;
+    if (millisecond > 999) return false;
     
     struct tm tm = getTimeStruct();
     tm.tm_hour = hour;
     tm.tm_min = minute;
     tm.tm_sec = second;
     
-    setFromTimeStruct(tm, millisecond * NS_PER_MILLISECOND);
-    return true;
+    return setFromTimeStruct(tm, millisecond * NS_PER_MILLISECOND);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -300,8 +323,7 @@ vscpdatetime::setYear(uint16_t year)
     struct tm tm = getTimeStruct();
     tm.tm_year = year - 1900;
     uint32_t nanos = getNanoSeconds();
-    setFromTimeStruct(tm, nanos);
-    return true;
+    return setFromTimeStruct(tm, nanos);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -316,8 +338,7 @@ vscpdatetime::setMonth(uint8_t month)
     struct tm tm = getTimeStruct();
     tm.tm_mon = month - 1;  // Convert 1-12 to 0-11
     uint32_t nanos = getNanoSeconds();
-    setFromTimeStruct(tm, nanos);
-    return true;
+    return setFromTimeStruct(tm, nanos);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -332,8 +353,7 @@ vscpdatetime::setDay(uint8_t day)
     struct tm tm = getTimeStruct();
     tm.tm_mday = day;
     uint32_t nanos = getNanoSeconds();
-    setFromTimeStruct(tm, nanos);
-    return true;
+    return setFromTimeStruct(tm, nanos);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -348,8 +368,7 @@ vscpdatetime::setHour(uint8_t hour)
     struct tm tm = getTimeStruct();
     tm.tm_hour = hour;
     uint32_t nanos = getNanoSeconds();
-    setFromTimeStruct(tm, nanos);
-    return true;
+    return setFromTimeStruct(tm, nanos);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -364,8 +383,7 @@ vscpdatetime::setMinute(uint8_t minute)
     struct tm tm = getTimeStruct();
     tm.tm_min = minute;
     uint32_t nanos = getNanoSeconds();
-    setFromTimeStruct(tm, nanos);
-    return true;
+    return setFromTimeStruct(tm, nanos);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -380,8 +398,7 @@ vscpdatetime::setSecond(uint8_t second)
     struct tm tm = getTimeStruct();
     tm.tm_sec = second;
     uint32_t nanos = getNanoSeconds();
-    setFromTimeStruct(tm, nanos);
-    return true;
+    return setFromTimeStruct(tm, nanos);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -425,6 +442,7 @@ vscpdatetime::set(uint16_t year,
     if (hour > 23) return false;
     if (minute > 59) return false;
     if (second > 59) return false;
+    if (millisecond > 999) return false;
 
     struct tm tm;
     memset(&tm, 0, sizeof(tm));
@@ -436,8 +454,7 @@ vscpdatetime::set(uint16_t year,
     tm.tm_sec = second;
     tm.tm_isdst = 0;
 
-    setFromTimeStruct(tm, millisecond * NS_PER_MILLISECOND);
-    return true;
+    return setFromTimeStruct(tm, millisecond * NS_PER_MILLISECOND);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -518,8 +535,7 @@ vscpdatetime::set(vscpEventEx &ex)
 bool
 vscpdatetime::set(const struct tm &tm)
 {
-    setFromTimeStruct(tm, 0);
-    return true;
+    return setFromTimeStruct(tm, 0);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

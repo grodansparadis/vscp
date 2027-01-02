@@ -769,6 +769,51 @@ TEST(VscpDateTime, SetNowIfTimeStampRelative_ValidTimestampUnchanged)
 }
 
 //-----------------------------------------------------------------------------
+// Range checks: the nanosecond timestamp (int64_t) covers about 1678-2261
+//-----------------------------------------------------------------------------
+
+TEST(VscpDateTime, Set_YearOutOfTimestampRangeFails)
+{
+    vscpdatetime dt;
+    ASSERT_TRUE(dt.set(2026, 6, 1, 12, 0, 0));
+    int64_t before = dt.getTimestamp();
+
+    // 9999 would overflow seconds * 1e9 (undefined behaviour before the fix)
+    EXPECT_FALSE(dt.set(9999, 12, 31, 23, 59, 59));
+    EXPECT_EQ(before, dt.getTimestamp());
+    EXPECT_FALSE(dt.set(65535, 1, 1, 0, 0, 0));
+    EXPECT_EQ(before, dt.getTimestamp());
+    EXPECT_FALSE(dt.setDate(2300, 1, 1));
+    EXPECT_EQ(before, dt.getTimestamp());
+    EXPECT_FALSE(dt.setYear(3000));
+    EXPECT_EQ(before, dt.getTimestamp());
+}
+
+TEST(VscpDateTime, Set_YearsInsideRangeWork)
+{
+    vscpdatetime dt;
+    EXPECT_TRUE(dt.set(2261, 12, 31, 23, 59, 59, 999));
+    EXPECT_EQ(2261, dt.getYear());
+    EXPECT_TRUE(dt.set(1970, 1, 1, 0, 0, 0));
+    EXPECT_EQ(0, dt.getTimestamp());
+    EXPECT_TRUE(dt.set(1969, 12, 31, 23, 59, 59));
+    EXPECT_EQ(-1000000000LL, dt.getTimestamp());
+}
+
+TEST(VscpDateTime, Set_MillisecondOutOfRangeFails)
+{
+    vscpdatetime dt;
+    ASSERT_TRUE(dt.set(2026, 6, 1, 12, 0, 0, 999));
+    int64_t before = dt.getTimestamp();
+
+    // 5000 ms * 1e6 used to be truncated to 32 bits
+    EXPECT_FALSE(dt.set(2026, 6, 1, 12, 0, 0, 1000));
+    EXPECT_FALSE(dt.set(2026, 6, 1, 12, 0, 0, 5000));
+    EXPECT_FALSE(dt.setTime(12, 0, 0, 1000));
+    EXPECT_EQ(before, dt.getTimestamp());
+}
+
+//-----------------------------------------------------------------------------
 // Main
 //-----------------------------------------------------------------------------
 

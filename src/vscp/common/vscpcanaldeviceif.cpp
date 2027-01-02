@@ -779,11 +779,21 @@ VscpCanalDeviceIf::constructCanalMsg( canalMsg *pmsg,
 
             // data
             if (j.find("data") != j.end()) {
-                std::vector<uint8_t> vecData = j.at("data").get<std::vector<uint8_t>>();
-                pmsg->sizeData =  MIN( ex.sizeData, 8 );
-                for (int i=0; i<8;i++) {
-                    pmsg->data[i] = vecData[i];
+                // A CAN frame holds at most 8 data bytes, each 0-255. The
+                // array may be shorter than 8 (only its own bytes are read)
+                const json &jdata = j.at("data");
+                if (!jdata.is_array() || (jdata.size() > 8)) {
+                    return VSCP_ERROR_ERROR;
                 }
+                memset(pmsg->data, 0, sizeof(pmsg->data));
+                for (size_t i = 0; i < jdata.size(); i++) {
+                    if (!jdata[i].is_number_integer() ||
+                        (jdata[i].get<int64_t>() < 0) || (jdata[i].get<int64_t>() > 255)) {
+                        return VSCP_ERROR_ERROR;
+                    }
+                    pmsg->data[i] = (uint8_t) jdata[i].get<int64_t>();
+                }
+                pmsg->sizeData = (uint8_t) jdata.size();
             }
 
         } catch (...) {

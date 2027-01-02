@@ -24,6 +24,8 @@
 
 #include "vscp-socket-address.h"
 #include <gtest/gtest.h>
+#include <chrono>
+#include <thread>
 #include <algorithm>
 #include <string>
 #include <deque>
@@ -956,6 +958,22 @@ TEST(VscpHelper, makeTimeStamp)
     // Timestamps should be non-zero and close in value
     EXPECT_GT(ts1, 0u);
     EXPECT_GE(ts2, ts1);
+}
+
+TEST(VscpHelper, makeTimeStampIsMicroseconds)
+{
+    // The low 32 bits of microseconds since the epoch. Compare with the
+    // nanosecond clock (wrap-safe: unsigned 32-bit difference)
+    uint32_t nsBased = (uint32_t) (vscp_makeTimeStampNs() / 1000ULL);
+    uint32_t ts      = (uint32_t) vscp_makeTimeStamp();
+    EXPECT_LT((uint32_t) (ts - nsBased), 100000u); // within 0.1 s
+
+    // 20 ms later the counter has moved by about 20000 us
+    uint32_t t1 = (uint32_t) vscp_makeTimeStamp();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    uint32_t t2 = (uint32_t) vscp_makeTimeStamp();
+    EXPECT_GE((uint32_t) (t2 - t1), 20000u);
+    EXPECT_LT((uint32_t) (t2 - t1), 1000000u);
 }
 
 TEST(VscpHelper, getMsTimeStamp)
@@ -4934,6 +4952,67 @@ TEST(VscpHelper, convertFloatToNormalizedEventDataRejects)
     EXPECT_FALSE(vscp_convertFloatToNormalizedEventData(data, &size, -INFINITY, 0, 0));
     EXPECT_FALSE(vscp_convertFloatToNormalizedEventData(nullptr, &size, 1, 0, 0));
     EXPECT_FALSE(vscp_convertFloatToNormalizedEventData(data, nullptr, 1, 0, 0));
+}
+
+//-----------------------------------------------------------------------------
+// JSON event data must be integers 0-255
+//-----------------------------------------------------------------------------
+
+static std::string jsonEventWithData(const std::string &data)
+{
+    return std::string(R"({"class": 10, "type": 6, "guid": "-", "timestamp_ns": 1, "data": )") + data + "}";
+}
+
+// The converters take a non-const string reference
+static bool exFromData(vscpEventEx *pex, const std::string &data)
+{
+    std::string js = jsonEventWithData(data);
+    return vscp_convertJSONToEventEx(pex, js);
+}
+
+static bool evFromData(vscpEvent *pev, const std::string &data)
+{
+    std::string js = jsonEventWithData(data);
+    return vscp_convertJSONToEvent(pev, js);
+}
+
+TEST(VscpHelper, convertJSONToEventEx_DataMustBeBytes)
+{
+    vscpEventEx ex;
+    EXPECT_TRUE(exFromData(&ex, ("[0, 17, 255]")));
+    EXPECT_EQ(3, ex.sizeData);
+    EXPECT_EQ(255, ex.data[2]);
+
+    // A float far out of range was converted to uint8_t (undefined behaviour)
+    EXPECT_FALSE(exFromData(&ex, ("[1e300]")));
+    EXPECT_FALSE(exFromData(&ex, ("[1.5]")));
+    EXPECT_FALSE(exFromData(&ex, ("[256]")));
+    EXPECT_FALSE(exFromData(&ex, ("[-1]")));
+    EXPECT_FALSE(exFromData(&ex, (R"(["a"])")));
+}
+
+TEST(VscpHelper, convertJSONToEvent_DataMustBeBytes)
+{
+    vscpEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    EXPECT_TRUE(evFromData(&ev, ("[1, 2]")));
+    EXPECT_EQ(2, ev.sizeData);
+    ASSERT_NE(nullptr, ev.pdata);
+    EXPECT_EQ(2, ev.pdata[1]);
+    delete[] ev.pdata;
+
+    memset(&ev, 0, sizeof(ev));
+    EXPECT_FALSE(evFromData(&ev, ("[-1e300]")));
+    EXPECT_FALSE(evFromData(&ev, ("[300]")));
+    delete[] ev.pdata;
+}
+
+TEST(VscpHelper, convertJSONToEventEx_DateBefore1970Fails)
+{
+    // Before 1970 there is no unsigned nanosecond timestamp
+    vscpEventEx ex;
+    std::string strJSON = R"({"class": 10, "type": 6, "datetime": "1969-07-20T20:17:40Z", "data": []})";
+    EXPECT_FALSE(vscp_convertJSONToEventEx(&ex, strJSON));
 }
 
 int main(int argc, char **argv)

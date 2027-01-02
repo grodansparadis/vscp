@@ -7,6 +7,11 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- `vscp_makeTimeStamp()` returned neither microseconds nor any one unit: on Linux it added the seconds times 1000 (milliseconds) to the nanoseconds divided by 1000 (microseconds), on Windows it returned seconds. It now returns the low 32 bits of the microseconds since the epoch, the wrapping microsecond counter of the event timestamp, on both, and 0 if the clock cannot be read (the timespec was used uninitialised)
+- `vscpdatetime`: a date outside the nanosecond timestamp's range (about 1678 to 2261) overflowed `seconds * 1e9` (undefined behaviour, e.g. `set(9999, ...)`), and milliseconds of 4295 or more were cut to 32 bits. `set()`, `setDate()`, `setTime()`, `setYear()` and the other setters now return false and leave the time unchanged for such a date, for a failed `timegm()` and for milliseconds of 1000 or more
+- JSON to event (`vscp_convertJSONToEvent()`, `vscp_convertJSONToEventEx()`): every data element must be an integer 0-255; a float was converted straight to `uint8_t` (undefined behaviour for e.g. `1e300`) and 256 or -1 silently wrapped. Such data, and a `datetime` before 1970 (no unsigned nanosecond timestamp), now make the conversion fail
+- CANAL JSON messages (`vscplevel2device.cpp`, `vscpcanaldeviceif.cpp`): the data array was always read as 8 bytes, past the end of a shorter array, and `sizeData` was taken from an unrelated event. The array's own bytes (at most 8, each 0-255) are used
+
 - Docs: the repository appendix links the manuals of pyvscpudp, pyvscpmulticast, pyvscpws1 and pyvscpws2, now on PyPI
 - Docs: link to the documentation at the top of the README
 - Dates in events read from JSON and XML were one month late: `vscp_parseISOCombined()` stored the month 1-12 in `tm_mon`, which counts from 0, so `2026-01-02T03:04:05Z` became February 2 in every event made by `vscp_convertJSONToEvent()`, `vscp_convertJSONToEventEx()`, `vscp_convertXMLToEvent()`, `vscp_convertXMLToEventEx()` and the string conversion. The tests that expected the wrong month are corrected, and tests in tests/vscphelper check the exact times now

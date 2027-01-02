@@ -875,8 +875,10 @@ class vscpdatetime
     /// Helper to get tm struct from timestamp
     struct tm getTimeStruct(void) const;
     
-    /// Helper to set timestamp from tm struct
-    void setFromTimeStruct(const struct tm& tm, uint32_t nanoseconds = 0);
+    /// Helper to set timestamp from tm struct (UTC). False, with the timestamp
+    /// unchanged, if tm is invalid or outside the range of the timestamp
+    /// (about the years 1678 to 2261), or nanoseconds is a second or more.
+    bool setFromTimeStruct(const struct tm& tm, uint32_t nanoseconds = 0);
 };
 
 #endif
